@@ -16,5 +16,5 @@ interface RedefinicaoSenhaServiceInterface
     /**
      * @throws TokenRedefinicaoSenhaInvalidoException
      */
-    public function redefinir(string $token, string $novaSenha): void;
+    public function redefinir(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $novaSenha): void;
 }

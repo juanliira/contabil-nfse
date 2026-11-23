@@ -49,7 +49,7 @@ readonly class RedefinicaoSenhaService implements RedefinicaoSenhaServiceInterfa
         ));
     }
 
-    public function redefinir(string $token, string $novaSenha): void
+    public function redefinir(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $novaSenha): void
     {
         try {
             $claims = $this->jwtService->decodificar($token);

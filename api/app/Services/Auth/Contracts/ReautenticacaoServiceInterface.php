@@ -17,7 +17,7 @@ interface ReautenticacaoServiceInterface
     /**
      * @throws ReautenticacaoInvalidaException
      */
-    public function reautenticar(User $usuario, string $senha, ?string $codigo, Session $sessao): void;
+    public function reautenticar(User $usuario, #[\SensitiveParameter] string $senha, #[\SensitiveParameter] ?string $codigo, Session $sessao): void;
 
     /**
      * `$explicita`: a pessoa confirmou na caixa "Confirme que é você" (não só entrou).

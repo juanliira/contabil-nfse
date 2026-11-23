@@ -22,7 +22,7 @@ interface CertificadoServiceInterface
      *
      * @throws CertificadoInvalidoException
      */
-    public function enviar(User $autor, Empresa $empresa, UploadedFile $arquivo, string $senha): Certificado;
+    public function enviar(User $autor, Empresa $empresa, UploadedFile $arquivo, #[\SensitiveParameter] string $senha): Certificado;
 
     /**
      * Devolve a senha em claro. Quem chama já exigiu reautenticação.

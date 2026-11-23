@@ -37,7 +37,7 @@ readonly class LoginService implements LoginServiceInterface
         private RegistradorAcesso $registradorAcesso,
     ) {}
 
-    public function entrarComSenha(string $email, string $senha, Session $sessao): ?User
+    public function entrarComSenha(string $email, #[\SensitiveParameter] string $senha, Session $sessao): ?User
     {
         $credenciais = ['email' => mb_strtolower(trim($email)), 'password' => $senha];
         $guarda = Auth::guard('web');
@@ -72,7 +72,7 @@ readonly class LoginService implements LoginServiceInterface
         return $usuario;
     }
 
-    public function concluirComCodigo(string $codigo, Session $sessao): User
+    public function concluirComCodigo(#[\SensitiveParameter] string $codigo, Session $sessao): User
     {
         $desafio = $sessao->get(self::CHAVE_DESAFIO);
 

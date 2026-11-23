@@ -2,10 +2,17 @@
 
 return [
 
-    // Consulta pública de CNPJ (ESPECIFICACAO M2). `falso` devolve dados fixos, sem rede.
+    // Consulta pública de CNPJ (ESPECIFICACAO M2, D11). Fontes em ordem, separadas por vírgula
+    // (`brasilapi`, `receitaws`); `falso` devolve dados fixos, sem rede.
     'consulta_cnpj' => [
-        'provedor' => env('CONSULTA_CNPJ_PROVEDOR', 'brasilapi'),
+        'provedor' => env('CONSULTA_CNPJ_PROVEDOR', 'brasilapi,receitaws'),
         'url' => env('CONSULTA_CNPJ_URL', 'https://brasilapi.com.br'),
+        'url_receitaws' => env('CONSULTA_CNPJ_URL_RECEITAWS', 'https://receitaws.com.br'),
+    ],
+
+    // Localidades do IBGE: código do município quando a fonte do CNPJ não traz.
+    'ibge' => [
+        'url' => env('IBGE_URL', 'https://servicodados.ibge.gov.br'),
     ],
 
     /*

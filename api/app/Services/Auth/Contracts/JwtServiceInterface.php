@@ -27,7 +27,7 @@ interface JwtServiceInterface
      * @throws TokenJwtInvalidoException
      * @throws TokenJwtExpiradoException
      */
-    public function decodificar(string $token): array;
+    public function decodificar(#[\SensitiveParameter] string $token): array;
 
     /**
      * Adiciona o jti do token na blocklist do cache até o token expirar naturalmente.

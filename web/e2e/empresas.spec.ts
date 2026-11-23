@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { SEGREDO_DONO_DEMO, entrar } from "./helpers";
+import { SEGREDO_DONO_DEMO, entrar, sair } from "./helpers";
 import { CAMINHO_CERTIFICADO_E2E, SENHA_CERTIFICADO_E2E } from "./setup";
 
 test("dono cadastra empresa, a atividade e vê as pendências diminuírem", async ({ page }) => {
@@ -39,25 +39,37 @@ test("dono cadastra empresa, a atividade e vê as pendências diminuírem", asyn
   await expect(pendencias).not.toContainText("Cadastre ao menos uma atividade");
 });
 
-test("cliente envia o certificado e vê a senha só depois de confirmar a própria senha", async ({ page }) => {
+test("escritório envia o certificado; o cliente não envia, mas vê a senha depois de confirmar a própria senha", async ({ page }) => {
+  // O cliente ainda não tem certificado e não tem como enviar (D12).
   await entrar(page, "cliente@demo.local");
   await page.getByRole("link", { name: "Minha empresa" }).first().click();
-
-  // Com uma empresa só, vai direto para ela, na aba Certificado.
   await expect(page.getByRole("heading", { name: "Demo Sistemas" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Certificado" })).toHaveAttribute("data-state", "active");
+  await expect(page.getByRole("tab", { name: "Dados" })).toHaveAttribute("data-state", "active");
   await expect(page.getByRole("tab", { name: "Clientes" })).toHaveCount(0);
-  await expect(page.getByText("Sem certificado")).toBeVisible();
+  await page.getByRole("tab", { name: "Certificado" }).click();
+  await expect(page.getByText("O escritório de contabilidade envia o certificado")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enviar certificado" })).toHaveCount(0);
+  await sair(page);
 
+  // O escritório envia.
+  await entrar(page, "dono@demo.local", SEGREDO_DONO_DEMO);
+  await page.goto("/empresas");
+  await page.getByRole("link", { name: /Demo Sistemas/ }).click();
+  await page.getByRole("tab", { name: "Certificado" }).click();
   await page.getByLabel("Arquivo do certificado (.pfx ou .p12)").setInputFiles(CAMINHO_CERTIFICADO_E2E);
   await page.getByLabel("Senha do certificado").fill("senha-errada");
   await page.getByRole("button", { name: "Enviar certificado" }).click();
-  await expect(page.getByRole("alert")).toContainText("Confira a senha");
-
+  await expect(page.getByRole("alert")).toContainText("Senha do certificado incorreta");
   await page.getByLabel("Senha do certificado").fill(SENHA_CERTIFICADO_E2E);
   await page.getByRole("button", { name: "Enviar certificado" }).click();
   await expect(page.getByText("Certificado válido")).toBeVisible();
+  await sair(page);
 
+  // O cliente vê a senha só depois de confirmar a própria senha (entrar há pouco não basta).
+  await entrar(page, "cliente@demo.local");
+  await page.goto("/empresas");
+  await page.getByRole("tab", { name: "Certificado" }).click();
+  await expect(page.getByText("Certificado válido")).toBeVisible();
   await page.getByRole("button", { name: "Ver senha" }).click();
   await expect(page.getByRole("heading", { name: "Confirme que é você" })).toBeVisible();
   await page.getByLabel("Senha", { exact: true }).fill("password");

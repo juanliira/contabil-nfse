@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Integrations\Cnpj\BrasilApiConsultaCnpj;
+use App\Integrations\Cnpj\ConsultaCnpjEmCadeia;
 use App\Integrations\Cnpj\ConsultaCnpjFalsa;
 use App\Integrations\Cnpj\ConsultaCnpjInterface;
+use App\Integrations\Cnpj\ReceitaWsConsultaCnpj;
+use App\Integrations\Ibge\IbgeMunicipios;
+use App\Integrations\Ibge\MunicipiosIbgeInterface;
 use App\Repositories\Certificado\CertificadoRepository;
 use App\Repositories\Certificado\Contracts\CertificadoRepositoryInterface;
 use App\Repositories\Empresa\AtividadeRepository;
@@ -40,9 +44,21 @@ class EmpresaServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->bind(ConsultaCnpjInterface::class, fn () => match (config('services.consulta_cnpj.provedor')) {
-            'falso' => new ConsultaCnpjFalsa,
-            default => new BrasilApiConsultaCnpj,
+        $this->app->bind(MunicipiosIbgeInterface::class, IbgeMunicipios::class);
+
+        $this->app->bind(ConsultaCnpjInterface::class, function ($app): ConsultaCnpjInterface {
+            $nomes = array_filter(array_map('trim', explode(',', (string) config('services.consulta_cnpj.provedor'))));
+
+            if ($nomes === ['falso']) {
+                return new ConsultaCnpjFalsa;
+            }
+
+            $fontes = array_values(array_map(fn (string $nome): ConsultaCnpjInterface => match ($nome) {
+                'receitaws' => new ReceitaWsConsultaCnpj,
+                default => new BrasilApiConsultaCnpj,
+            }, $nomes));
+
+            return new ConsultaCnpjEmCadeia($fontes, $app->make(MunicipiosIbgeInterface::class));
         });
     }
 }

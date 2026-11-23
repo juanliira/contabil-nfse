@@ -91,9 +91,9 @@ readonly class EmpresaService implements EmpresaServiceInterface
         $certificado = $empresa->relationLoaded('certificadoAtivo') ? $empresa->certificadoAtivo : $this->certificadoRepository->ativoDa($empresa);
 
         if ($certificado === null) {
-            $pendencias[] = ['codigo' => 'SEM_CERTIFICADO', 'mensagem' => 'Envie o certificado digital A1.'];
+            $pendencias[] = ['codigo' => 'SEM_CERTIFICADO', 'mensagem' => 'Falta o certificado digital A1 (enviado pelo escritório).'];
         } elseif ($certificado->estaVencido()) {
-            $pendencias[] = ['codigo' => 'CERTIFICADO_VENCIDO', 'mensagem' => 'O certificado digital venceu. Envie o novo.'];
+            $pendencias[] = ['codigo' => 'CERTIFICADO_VENCIDO', 'mensagem' => 'O certificado digital venceu: o escritório precisa enviar o novo.'];
         }
 
         if ($empresa->inscricao_municipal === null) {

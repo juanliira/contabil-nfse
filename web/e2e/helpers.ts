@@ -57,8 +57,15 @@ export async function entrar(page: Page, email: string, segredo?: string) {
 
   if (segredo) {
     await page.getByLabel("Código").fill(await proximoCodigo(segredo));
-    await page.getByRole("button", { name: "Confirmar" }).click();
+    const [confirmacao] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/api/login/duas-etapas")),
+      page.getByRole("button", { name: "Confirmar" }).click(),
+    ]);
+    expect(confirmacao.status(), `código de ${email}: ${(await confirmacao.text()).slice(0, 200)}`).toBe(200);
   }
+
+  // Só segue depois de sair da tela de login (navegar antes cortaria a entrada no meio).
+  await expect(page).not.toHaveURL(/\/login/);
 }
 
 export async function sair(page: Page) {

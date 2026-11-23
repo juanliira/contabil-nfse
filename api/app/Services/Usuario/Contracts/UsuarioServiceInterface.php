@@ -19,7 +19,7 @@ interface UsuarioServiceInterface
     /**
      * @throws EmailEmUsoException
      */
-    public function criarDono(Conta $conta, string $nome, string $email, ?string $telefone, string $senha): User;
+    public function criarDono(Conta $conta, string $nome, string $email, ?string $telefone, #[\SensitiveParameter] string $senha): User;
 
     /**
      * Cria o usuário com status `convidado` e o papel informado. Equipe só o
@@ -40,7 +40,7 @@ interface UsuarioServiceInterface
     /**
      * @throws ConviteInvalidoException
      */
-    public function aceitarConvite(int $usuarioId, int $contaId, string $senha, ?string $nome): User;
+    public function aceitarConvite(int $usuarioId, int $contaId, #[\SensitiveParameter] string $senha, ?string $nome): User;
 
     /**
      * @param  array{busca?: ?string, status?: ?string, tipo?: ?string}  $filtros

@@ -26,7 +26,10 @@ interface Props {
   podeRevelar: boolean;
 }
 
-/** Certificado A1 da empresa (ESPECIFICACAO §8, RN12). Senha e arquivo nunca entram no cache. */
+/**
+ * Certificado A1 da empresa (ESPECIFICACAO §8, RN12). Quem envia é o escritório (D12);
+ * o cliente consulta, vê a senha e baixa (D4). Senha e arquivo nunca entram no cache.
+ */
 export function AbaCertificado({ contaId, empresa, podeEnviar, podeRevelar }: Props) {
   const queryClient = useQueryClient();
   const mostrarErro = useErroApi();
@@ -94,7 +97,11 @@ export function AbaCertificado({ contaId, empresa, podeEnviar, podeRevelar }: Pr
             {certificado ? (certificado.vencido ? "Certificado vencido" : "Certificado válido") : "Sem certificado"}
           </CardTitle>
           <CardDescription>
-            {certificado ? "Usado para assinar as notas desta empresa." : "Envie o certificado digital A1 (.pfx ou .p12) da empresa."}
+            {certificado
+              ? "Usado para assinar as notas desta empresa."
+              : podeEnviar
+                ? "Envie o certificado digital A1 (.pfx ou .p12) da empresa."
+                : "O escritório de contabilidade envia o certificado digital da sua empresa. Quando ele estiver aqui, você poderá emitir notas."}
           </CardDescription>
         </CardHeader>
         {certificado && (

@@ -24,13 +24,13 @@ interface LoginServiceInterface
      * @throws CredenciaisInvalidasException
      * @throws UsuarioInativoException
      */
-    public function entrarComSenha(string $email, string $senha, Session $sessao): ?User;
+    public function entrarComSenha(string $email, #[\SensitiveParameter] string $senha, Session $sessao): ?User;
 
     /**
      * @throws DesafioLoginExpiradoException
      * @throws CodigoDuasEtapasInvalidoException
      */
-    public function concluirComCodigo(string $codigo, Session $sessao): User;
+    public function concluirComCodigo(#[\SensitiveParameter] string $codigo, Session $sessao): User;
 
     /** Autentica na sessão, troca o id da sessão e já conta como reautenticação recente. */
     public function autenticar(User $usuario, Session $sessao): void;

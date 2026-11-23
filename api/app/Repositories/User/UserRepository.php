@@ -70,7 +70,7 @@ class UserRepository implements UserRepositoryInterface
         return $usuario->refresh();
     }
 
-    public function atualizarSenha(User $usuario, string $novaSenha): void
+    public function atualizarSenha(User $usuario, #[\SensitiveParameter] string $novaSenha): void
     {
         $usuario->forceFill(['password' => $novaSenha])->save();
     }

@@ -24,7 +24,7 @@ readonly class ReautenticacaoService implements ReautenticacaoServiceInterface
         private RegistradorAcesso $registradorAcesso,
     ) {}
 
-    public function reautenticar(User $usuario, string $senha, ?string $codigo, Session $sessao): void
+    public function reautenticar(User $usuario, #[\SensitiveParameter] string $senha, #[\SensitiveParameter] ?string $codigo, Session $sessao): void
     {
         $senhaCerta = $usuario->password !== null && Hash::check($senha, $usuario->password);
         // O código só é conferido com a senha certa, para não gastar passo nem código de recuperação à toa.

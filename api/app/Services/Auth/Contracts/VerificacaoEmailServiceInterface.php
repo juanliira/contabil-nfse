@@ -15,5 +15,5 @@ interface VerificacaoEmailServiceInterface
     /**
      * @throws TokenVerificacaoInvalidoException
      */
-    public function verificar(string $token): void;
+    public function verificar(#[\SensitiveParameter] string $token): void;
 }

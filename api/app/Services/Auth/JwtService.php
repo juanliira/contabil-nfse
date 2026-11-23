@@ -34,7 +34,7 @@ readonly class JwtService implements JwtServiceInterface
         );
     }
 
-    public function decodificar(string $token): array
+    public function decodificar(#[\SensitiveParameter] string $token): array
     {
         try {
             $decoded = JWT::decode(

@@ -44,7 +44,7 @@ readonly class VerificacaoEmailService implements VerificacaoEmailServiceInterfa
         ));
     }
 
-    public function verificar(string $token): void
+    public function verificar(#[\SensitiveParameter] string $token): void
     {
         try {
             $claims = $this->jwtService->decodificar($token);

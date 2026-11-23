@@ -16,7 +16,7 @@ final readonly class CifraEnvelope
 {
     private const string ALGORITMO = 'aes-256-gcm';
 
-    public function __construct(private string $chaveMestra) {}
+    public function __construct(#[\SensitiveParameter] private string $chaveMestra) {}
 
     /** Lê a chave do config; falha alto se não estiver definida (nunca cifrar com chave vazia). */
     public static function daConfig(string $chaveConfig = 'certificado.chave_mestra'): self
@@ -32,7 +32,7 @@ final readonly class CifraEnvelope
     }
 
     /** @return array{chaveCifrada: string, valores: list<string>} */
-    public function cifrar(string ...$valores): array
+    public function cifrar(#[\SensitiveParameter] string ...$valores): array
     {
         $chaveDados = random_bytes(32);
         $cifrador = new Encrypter($chaveDados, self::ALGORITMO);
@@ -43,7 +43,7 @@ final readonly class CifraEnvelope
         ];
     }
 
-    public function decifrar(string $chaveCifrada, string $valorCifrado): string
+    public function decifrar(#[\SensitiveParameter] string $chaveCifrada, #[\SensitiveParameter] string $valorCifrado): string
     {
         $chaveDados = base64_decode($this->mestre()->decryptString($chaveCifrada), true);
 

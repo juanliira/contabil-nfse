@@ -46,7 +46,7 @@ interface UserRepositoryInterface
      */
     public function atualizar(User $usuario, array $dados): User;
 
-    public function atualizarSenha(User $usuario, string $novaSenha): void;
+    public function atualizarSenha(User $usuario, #[\SensitiveParameter] string $novaSenha): void;
 
     /** Derruba as sessões abertas (cookie) do usuário. */
     public function encerrarSessoes(User $usuario): void;

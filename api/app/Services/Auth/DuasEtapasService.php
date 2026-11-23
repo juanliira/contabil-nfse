@@ -36,7 +36,7 @@ readonly class DuasEtapasService implements DuasEtapasServiceInterface
         return ['segredo' => $segredo, 'uri' => $this->uri($usuario, $segredo)];
     }
 
-    public function confirmarConfiguracao(User $usuario, string $codigo): array
+    public function confirmarConfiguracao(User $usuario, #[\SensitiveParameter] string $codigo): array
     {
         if ($usuario->temDuasEtapas()) {
             throw new OperacaoDuasEtapasNaoPermitidaException('A verificação em duas etapas já está ativa.');
@@ -65,7 +65,7 @@ readonly class DuasEtapasService implements DuasEtapasServiceInterface
         return $codigos;
     }
 
-    public function verificarCodigo(User $usuario, string $codigo): bool
+    public function verificarCodigo(User $usuario, #[\SensitiveParameter] string $codigo): bool
     {
         if (!$usuario->temDuasEtapas()) {
             return false;
@@ -122,7 +122,7 @@ readonly class DuasEtapasService implements DuasEtapasServiceInterface
     }
 
     /** Passo de 30 s do código, se for válido e mais novo que o último usado. */
-    private function passoValido(User $usuario, string $codigo): ?int
+    private function passoValido(User $usuario, #[\SensitiveParameter] string $codigo): ?int
     {
         $codigo = preg_replace('/\s+/', '', $codigo) ?? '';
 
@@ -140,7 +140,7 @@ readonly class DuasEtapasService implements DuasEtapasServiceInterface
         return is_int($passo) ? $passo : null;
     }
 
-    private function consumirCodigoRecuperacao(User $travado, string $codigo, User $usuario): bool
+    private function consumirCodigoRecuperacao(User $travado, #[\SensitiveParameter] string $codigo, User $usuario): bool
     {
         $hash = $this->hashRecuperacao($codigo);
         $restantes = $travado->codigos_recuperacao ?? [];
@@ -185,7 +185,7 @@ readonly class DuasEtapasService implements DuasEtapasServiceInterface
     }
 
     /** Aceita o código com ou sem hífen, em maiúsculas ou minúsculas. */
-    private function hashRecuperacao(string $codigo): string
+    private function hashRecuperacao(#[\SensitiveParameter] string $codigo): string
     {
         $normalizado = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $codigo) ?? '');
 

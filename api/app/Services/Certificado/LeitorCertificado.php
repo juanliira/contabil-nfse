@@ -6,6 +6,7 @@ namespace App\Services\Certificado;
 
 use App\Exceptions\Certificado\CertificadoInvalidoException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Abre o .pfx/.p12 com a senha e extrai os metadados. Arquivos com cifras
@@ -24,16 +25,12 @@ final class LeitorCertificado
     /**
      * @throws CertificadoInvalidoException
      */
-    public function ler(string $conteudo, string $senha): DadosCertificado
+    public function ler(#[\SensitiveParameter] string $conteudo, #[\SensitiveParameter] string $senha): DadosCertificado
     {
         $partes = [];
 
         if (!@openssl_pkcs12_read($conteudo, $partes, $senha)) {
-            // Esvazia a fila de erros do OpenSSL para não vazar em outra chamada.
-            while (openssl_error_string() !== false) {
-            }
-
-            throw new CertificadoInvalidoException('Não foi possível abrir o certificado. Confira a senha e se o arquivo é um A1 (.pfx ou .p12).');
+            throw new CertificadoInvalidoException($this->motivoDaFalha());
         }
 
         if (empty($partes['pkey']) || empty($partes['cert'])) {
@@ -58,6 +55,27 @@ final class LeitorCertificado
             validoDe: Carbon::createFromTimestamp((int) $info['validFrom_time_t']),
             validoAte: Carbon::createFromTimestamp((int) $info['validTo_time_t']),
         );
+    }
+
+    /**
+     * Traduz o erro do OpenSSL numa mensagem útil. Os códigos não carregam nada do
+     * arquivo nem da senha; o motivo técnico vai para o log (nível info) para diagnóstico.
+     */
+    private function motivoDaFalha(): string
+    {
+        $erros = [];
+        while (($erro = openssl_error_string()) !== false) {
+            $erros[] = $erro;
+        }
+        $texto = implode(' | ', $erros);
+        Log::info('[LeitorCertificado] .pfx recusado pelo OpenSSL', ['openssl' => $texto]);
+
+        return match (true) {
+            str_contains($texto, 'mac verify failure') => 'Senha do certificado incorreta. Confira maiúsculas, minúsculas e espaços no começo ou no fim.',
+            str_contains($texto, 'unsupported') => 'O arquivo usa um tipo de criptografia que o sistema não conseguiu ler. Exporte o certificado de novo ou fale com o suporte.',
+            str_contains($texto, 'asn1'), str_contains($texto, 'wrong tag'), str_contains($texto, 'header too long') => 'O arquivo não é um certificado A1 válido (.pfx ou .p12). Confira se não é o arquivo .cer ou um certificado A3.',
+            default => 'Não foi possível abrir o certificado. Confira a senha e se o arquivo é um A1 (.pfx ou .p12).',
+        };
     }
 
     /** e-CNPJ: "RAZAO SOCIAL:12345678000199" no CN; se não, o otherName do ICP-Brasil. */

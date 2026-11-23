@@ -15,7 +15,7 @@ class CadastrarContaData extends Data
         public readonly string $nome,
         public readonly string $email,
         public readonly ?string $telefone,
-        public readonly string $senha,
+        #[\SensitiveParameter] public readonly string $senha,
     ) {}
 
     public static function fromRequest(FormRequest $request): self

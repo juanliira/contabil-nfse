@@ -1,6 +1,8 @@
 <?php
 
+use App\Exceptions\BusinessException;
 use App\Exceptions\Handlers\ManipuladorExcecoesApi;
+use App\Exceptions\NotFoundException;
 use App\Http\Middleware\ExigirDuasEtapas;
 use App\Http\Middleware\ExigirReautenticacao;
 use App\Http\Middleware\VerificarConta;
@@ -40,6 +42,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Regra de negócio e "não encontrado" são respostas esperadas (4xx), não falhas:
+        // sem log de erro com pilha (que, sem cuidado, carregaria argumentos como senhas).
+        $exceptions->dontReport([BusinessException::class, NotFoundException::class]);
+
         $exceptions->render(function (Throwable $ex, Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {
                 return app(ManipuladorExcecoesApi::class)->render($request, $ex);

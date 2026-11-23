@@ -30,7 +30,7 @@ readonly class UsuarioService implements UsuarioServiceInterface
         private JwtServiceInterface $jwtService,
     ) {}
 
-    public function criarDono(Conta $conta, string $nome, string $email, ?string $telefone, string $senha): User
+    public function criarDono(Conta $conta, string $nome, string $email, ?string $telefone, #[\SensitiveParameter] string $senha): User
     {
         $this->garantirEmailLivre($email);
 
@@ -84,7 +84,7 @@ readonly class UsuarioService implements UsuarioServiceInterface
         );
     }
 
-    public function aceitarConvite(int $usuarioId, int $contaId, string $senha, ?string $nome): User
+    public function aceitarConvite(int $usuarioId, int $contaId, #[\SensitiveParameter] string $senha, ?string $nome): User
     {
         try {
             $usuario = $this->userRepository->buscarPorIdGlobal($usuarioId);

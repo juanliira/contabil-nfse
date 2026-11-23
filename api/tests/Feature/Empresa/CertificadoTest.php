@@ -61,10 +61,14 @@ class CertificadoTest extends TestCase
     }
 
     #[Test]
-    public function cliente_envia_certificado_e_so_metadados_voltam(): void
+    public function so_o_escritorio_envia_o_certificado_e_o_cliente_ve_so_metadados(): void
     {
+        // D12: o certificado é responsabilidade do escritório.
         Sanctum::actingAs($this->cliente);
+        $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA))->assertForbidden();
 
+        $equipe = $this->criarUsuario(PapelEnum::EQUIPE, $this->dono->conta);
+        Sanctum::actingAs($equipe);
         $resposta = $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA))
             ->assertCreated()
             ->assertJsonPath('payload.cnpjTitular', self::CNPJ)
@@ -72,6 +76,7 @@ class CertificadoTest extends TestCase
             ->assertJsonPath('payload.vencido', false);
 
         $this->assertStringNotContainsString(self::SENHA, $resposta->getContent());
+        Sanctum::actingAs($this->cliente);
         $this->getJson($this->urlEmpresa($this->empresa))
             ->assertOk()
             ->assertJsonPath('payload.certificado.cnpjTitular', self::CNPJ)
@@ -93,12 +98,16 @@ class CertificadoTest extends TestCase
         Sanctum::actingAs($this->dono);
 
         $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA), 'senha-errada')
-            ->assertStatus(422)->assertJsonPath('erro.codigo', 'CERTIFICADO_INVALIDO');
+            ->assertStatus(422)->assertJsonPath('erro.codigo', 'CERTIFICADO_INVALIDO')
+            ->assertJsonPath('erro.mensagem', 'Senha do certificado incorreta. Confira maiúsculas, minúsculas e espaços no começo ou no fim.');
+        $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA, formato: 'legado'), 'senha-errada')
+            ->assertStatus(422)->assertJsonPath('erro.mensagem', 'Senha do certificado incorreta. Confira maiúsculas, minúsculas e espaços no começo ou no fim.');
         $this->enviar($this->gerarPfx('99888777000155', self::SENHA))
             ->assertStatus(422)->assertJsonPath('erro.mensagem', 'O certificado não é desta empresa: o CNPJ do titular é diferente.');
         $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA, diasValidade: 10, diasInicio: -20))
             ->assertStatus(422)->assertJsonPath('erro.mensagem', 'O certificado está vencido.');
-        $this->enviar('isto não é um pfx')->assertStatus(422)->assertJsonPath('erro.codigo', 'CERTIFICADO_INVALIDO');
+        $this->enviar('isto não é um pfx')->assertStatus(422)
+            ->assertJsonPath('erro.mensagem', 'O arquivo não é um certificado A1 válido (.pfx ou .p12). Confira se não é o arquivo .cer ou um certificado A3.');
 
         $this->assertSame(0, Certificado::query()->count());
         $this->assertSame([], Storage::disk('s3')->allFiles());
@@ -107,11 +116,16 @@ class CertificadoTest extends TestCase
     #[Test]
     public function arquivo_e_senha_ficam_cifrados_no_bucket_no_banco_e_fora_de_log_e_auditoria(): void
     {
+        // Quem envia é o escritório (D12).
         $logs = [];
-        Event::listen(MessageLogged::class, function (MessageLogged $m) use (&$logs): void {
-            $logs[] = $m->message.json_encode($m->context);
+        $niveis = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $m) use (&$logs, &$niveis): void {
+            $niveis[] = $m->level;
+            $excecao = $m->context['exception'] ?? null;
+            // A pilha da exceção também conta: era por ela que a senha escapava (argumentos das funções).
+            $logs[] = $m->message.json_encode($m->context).($excecao instanceof \Throwable ? (string) $excecao : '');
         });
-        Sanctum::actingAs($this->cliente);
+        Sanctum::actingAs($this->dono);
         $pfx = $this->gerarPfx(self::CNPJ, self::SENHA);
 
         $this->enviar($pfx)->assertCreated();
@@ -129,6 +143,9 @@ class CertificadoTest extends TestCase
         $this->assertStringNotContainsString(self::SENHA, Auditoria::query()->withoutGlobalScopes()->get()->toJson());
         $this->assertStringNotContainsString('senha_cifrada', Auditoria::query()->withoutGlobalScopes()->get()->toJson());
         $this->assertStringNotContainsString(self::SENHA, implode("\n", $logs));
+        $this->assertStringNotContainsString('errada', implode("\n", $logs));
+        // Senha errada é resposta esperada (422), não falha do sistema: nada de log de erro.
+        $this->assertNotContains('error', $niveis);
     }
 
     #[Test]
@@ -146,8 +163,10 @@ class CertificadoTest extends TestCase
     #[Test]
     public function revelar_senha_exige_reautenticacao_e_fica_na_auditoria(): void
     {
-        Sanctum::actingAs($this->cliente);
+        Sanctum::actingAs($this->dono);
         $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA))->assertCreated();
+        // O cliente da empresa vê a senha (D4), sempre com reautenticação explícita.
+        Sanctum::actingAs($this->cliente);
 
         $this->postJson($this->urlEmpresa($this->empresa, '/certificado/revelar-senha'))
             ->assertForbidden()
@@ -189,8 +208,9 @@ class CertificadoTest extends TestCase
     #[Test]
     public function limite_de_dez_revelacoes_por_hora_por_pessoa(): void
     {
-        Sanctum::actingAs($this->cliente);
+        Sanctum::actingAs($this->dono);
         $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA))->assertCreated();
+        Sanctum::actingAs($this->cliente);
         $this->reautenticado();
 
         foreach (range(1, 10) as $ignorado) {

@@ -26,6 +26,7 @@ enum PermissoesEnum: string
     // Cadastro, configuração fiscal, atividades e vínculo de clientes: só o escritório.
     case EMPRESAS_GERENCIAR = 'empresas.gerenciar';
     case TEXTOS_GERENCIAR = 'textos.gerenciar';
+    // Enviar e trocar o certificado: só o escritório (D12).
     case CERTIFICADO_GERENCIAR = 'certificado.gerenciar';
     // Ver a senha e baixar o arquivo (RN12, D4): sempre com reautenticação.
     case CERTIFICADO_REVELAR = 'certificado.revelar';
@@ -73,11 +74,11 @@ enum PermissoesEnum: string
                 self::CERTIFICADO_GERENCIAR->value,
                 self::CERTIFICADO_REVELAR->value,
             ],
-            // O cliente ganha as permissões de nota e guias nas próximas etapas.
+            // O certificado é responsabilidade do escritório (D12): o cliente só consulta,
+            // vê a senha e baixa (D4). Nota e guias chegam nas próximas etapas.
             PapelEnum::CLIENTE => [
                 self::EMPRESAS_VER->value,
                 self::TEXTOS_GERENCIAR->value,
-                self::CERTIFICADO_GERENCIAR->value,
                 self::CERTIFICADO_REVELAR->value,
             ],
         };

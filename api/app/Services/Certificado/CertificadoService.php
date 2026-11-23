@@ -40,7 +40,7 @@ readonly class CertificadoService implements CertificadoServiceInterface
         return $this->repositorio->ativoDa($empresa);
     }
 
-    public function enviar(User $autor, Empresa $empresa, UploadedFile $arquivo, string $senha): Certificado
+    public function enviar(User $autor, Empresa $empresa, UploadedFile $arquivo, #[\SensitiveParameter] string $senha): Certificado
     {
         $conteudo = (string) file_get_contents($arquivo->getRealPath());
         $dados = $this->leitor->ler($conteudo, $senha);

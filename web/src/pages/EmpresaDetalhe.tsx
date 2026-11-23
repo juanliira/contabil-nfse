@@ -40,8 +40,7 @@ export default function EmpresaDetalhe() {
 
   const visiveis = ABAS.filter((a) => a !== "clientes" || gerencia);
   const pedida = params.get("aba") as Aba | null;
-  // O cliente abre direto no certificado, que é o que ele resolve sozinho.
-  const aba: Aba = pedida && visiveis.includes(pedida) ? pedida : gerencia ? "dados" : "certificado";
+  const aba: Aba = pedida && visiveis.includes(pedida) ? pedida : "dados";
 
   const empresa = useQuery({
     queryKey: queryKeys.empresas.detalhe(contaId, empresaId),

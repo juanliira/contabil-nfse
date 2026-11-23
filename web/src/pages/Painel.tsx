@@ -36,7 +36,7 @@ export default function Painel() {
             texto={
               doEscritorio
                 ? "Cadastre as empresas pelo CNPJ, configure as atividades e acompanhe o que falta para cada uma emitir."
-                : "Envie o certificado digital e salve os textos que você usa nas notas."
+                : "Confira os dados da sua empresa, o certificado digital e salve os textos que você usa nas notas."
             }
             href="/empresas"
             acao="Abrir"

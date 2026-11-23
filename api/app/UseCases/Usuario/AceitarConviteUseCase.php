@@ -27,7 +27,7 @@ readonly class AceitarConviteUseCase
      * @throws TokenJwtInvalidoException
      * @throws ConviteInvalidoException
      */
-    public function executar(string $token, string $senha, ?string $nome): User
+    public function executar(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $senha, ?string $nome): User
     {
         $claims = $this->claimsDoConvite($token);
 
@@ -56,7 +56,7 @@ readonly class AceitarConviteUseCase
      * @throws TokenJwtExpiradoException
      * @throws TokenJwtInvalidoException
      */
-    public function claimsDoConvite(string $token): array
+    public function claimsDoConvite(#[\SensitiveParameter] string $token): array
     {
         $claims = $this->jwtService->decodificar($token);
 

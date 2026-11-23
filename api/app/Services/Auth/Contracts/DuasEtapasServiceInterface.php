@@ -27,13 +27,13 @@ interface DuasEtapasServiceInterface
      * @throws CodigoDuasEtapasInvalidoException
      * @throws OperacaoDuasEtapasNaoPermitidaException
      */
-    public function confirmarConfiguracao(User $usuario, string $codigo): array;
+    public function confirmarConfiguracao(User $usuario, #[\SensitiveParameter] string $codigo): array;
 
     /**
      * Confere um código do autenticador (sem repetir passo já usado) ou um código de
      * recuperação (que é consumido).
      */
-    public function verificarCodigo(User $usuario, string $codigo): bool;
+    public function verificarCodigo(User $usuario, #[\SensitiveParameter] string $codigo): bool;
 
     /**
      * @return list<string>
