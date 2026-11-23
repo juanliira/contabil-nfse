@@ -1,0 +1,50 @@
+<?php
+
+use App\Exceptions\Handlers\ManipuladorExcecoesApi;
+use App\Http\Middleware\ExigirDuasEtapas;
+use App\Http\Middleware\ExigirReautenticacao;
+use App\Http\Middleware\VerificarConta;
+use App\Http\Middleware\VerificarEmailVerificado;
+use App\Http\Middleware\VerificarPermissao;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        commands: __DIR__.'/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        // Em produção o TLS termina no proxy: sem isto as URLs saem com http://.
+        $middleware->trustProxies(at: '*');
+
+        $middleware->statefulApi();
+
+        // Links abertos a partir do e-mail, antes de existir sessão/CSRF.
+        $middleware->validateCsrfTokens(except: [
+            'api/auth/verificar-email',
+            'api/auth/aceitar-convite',
+            'api/auth/redefinir-senha',
+        ]);
+
+        $middleware->alias([
+            'verificar.conta' => VerificarConta::class,
+            'email.verificado' => VerificarEmailVerificado::class,
+            'permissao' => VerificarPermissao::class,
+            'duas.etapas' => ExigirDuasEtapas::class,
+            'reautenticado' => ExigirReautenticacao::class,
+        ]);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(function (Throwable $ex, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return app(ManipuladorExcecoesApi::class)->render($request, $ex);
+            }
+
+            return null;
+        });
+    })->create();

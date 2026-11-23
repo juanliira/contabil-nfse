@@ -1,0 +1,184 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Identidade provisória. Cores em HSL (shadcn).
+ * Neutro (zinco) com azul provisório de destaque, até o produto ter identidade própria.
+ * Tela #EBEBED (fora da moldura) · Moldura #F5F5F6 · Cartão #FFFFFF · Tinta #18181B
+ * Azul 226 71% 40% (botões e texto, contraste alto com branco) · Azul vivo #3B82F6 (só preenchimento)
+ * Esmeralda #0E9F6E · Âmbar #D97706 · Vermelho #D32222
+ */
+@layer base {
+  :root {
+    /* Fundo fora da moldura (só aparece no desktop). */
+    --background: 240 5% 92.5%;
+    /* A moldura do app: menu lateral e área das páginas. */
+    --shell: 240 5% 96.5%;
+    --foreground: 240 6% 10%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 240 6% 10%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 6% 10%;
+
+    --primary: 226 71% 40%;
+    --primary-foreground: 0 0% 100%;
+
+    /* Azul vivo: só preenchimento (gráficos, barras); texto usa --primary. */
+    --destaque: 217 91% 60%;
+    --profundo: 240 6% 10%;
+    /* Série única de gráfico: azul vivo. */
+    --grafico: 217 91% 60%;
+
+    --secondary: 240 5% 94%;
+    --secondary-foreground: 240 6% 10%;
+
+    --muted: 240 5% 95%;
+    --muted-foreground: 240 4% 42%;
+    --muted-foreground-strong: 240 5% 30%;
+
+    --accent: 240 5% 93%;
+    --accent-foreground: 240 6% 10%;
+
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 160 84% 30%;
+    --success-foreground: 0 0% 100%;
+    --success-texto: 160 84% 24%;
+
+    --warning: 32 95% 40%;
+    --warning-foreground: 0 0% 100%;
+    --warning-texto: 32 95% 28%;
+
+    --border: 240 6% 89%;
+    --input: 240 5% 84%;
+    --ring: 226 71% 48%;
+
+    --radius: 0.625rem;
+
+    --sidebar-background: 240 5% 96.5%;
+    --sidebar-foreground: 240 4% 36%;
+    --sidebar-primary: 226 71% 40%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    /* Item ativo: "cartão" branco sobre a moldura. */
+    --sidebar-accent: 0 0% 100%;
+    --sidebar-accent-foreground: 240 6% 10%;
+    --sidebar-border: 240 6% 89%;
+    --sidebar-ring: 226 71% 48%;
+  }
+
+  .dark {
+    --background: 240 6% 4%;
+    --shell: 240 6% 7%;
+    --foreground: 240 5% 93%;
+
+    --card: 240 5% 10%;
+    --card-foreground: 240 5% 93%;
+
+    --popover: 240 5% 11%;
+    --popover-foreground: 240 5% 93%;
+
+    /* Mais claro no escuro, com texto escuro por cima (7:1). */
+    --primary: 213 94% 68%;
+    --primary-foreground: 240 6% 7%;
+
+    --destaque: 213 94% 68%;
+    --profundo: 240 5% 93%;
+    --grafico: 213 94% 68%;
+
+    --secondary: 240 5% 15%;
+    --secondary-foreground: 240 5% 90%;
+
+    --muted: 240 5% 13%;
+    --muted-foreground: 240 5% 63%;
+    --muted-foreground-strong: 240 5% 75%;
+
+    --accent: 240 5% 15%;
+    --accent-foreground: 240 5% 93%;
+
+    /* Mais claro para o texto vermelho passar 4,5:1 no fundo escuro; por isso o texto sobre ele é escuro. */
+    --destructive: 0 84% 64%;
+    --destructive-foreground: 240 6% 7%;
+
+    --success: 160 60% 45%;
+    --success-foreground: 240 6% 7%;
+    --success-texto: 160 60% 50%;
+
+    --warning: 35 90% 55%;
+    --warning-foreground: 240 6% 7%;
+    --warning-texto: 35 90% 60%;
+
+    --border: 240 5% 17%;
+    --input: 240 5% 23%;
+    --ring: 213 94% 68%;
+
+    --sidebar-background: 240 6% 7%;
+    --sidebar-foreground: 240 5% 63%;
+    --sidebar-primary: 213 94% 68%;
+    --sidebar-primary-foreground: 240 6% 7%;
+    --sidebar-accent: 240 5% 12%;
+    --sidebar-accent-foreground: 240 5% 93%;
+    --sidebar-border: 240 5% 15%;
+    --sidebar-ring: 213 94% 68%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: "Inter Variable", "Inter", system-ui, sans-serif;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.015em;
+  }
+
+  :focus-visible {
+    outline: none;
+  }
+}
+
+@layer utilities {
+  .font-titulo {
+    letter-spacing: -0.015em;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rolagem-fina {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+
+  @keyframes surgir {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .animate-surgir {
+    animation: surgir 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-surgir {
+      animation: none;
+    }
+  }
+}

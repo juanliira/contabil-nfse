@@ -1,0 +1,23 @@
+<?php
+
+/*
+| Verificação em duas etapas e reautenticação (ESPECIFICACAO §4.1).
+*/
+return [
+    // Nome que aparece no aplicativo autenticador (Google Authenticator, 1Password...).
+    'emissor_totp' => env('SEGURANCA_EMISSOR_TOTP', env('APP_NAME', 'Contabil')),
+
+    // Passos de 30 s aceitos antes e depois do atual (relógio do celular adiantado ou atrasado).
+    'janela_totp' => 1,
+
+    // Quantos códigos de recuperação são gerados de cada vez.
+    'quantidade_codigos_recuperacao' => 8,
+
+    // Tempo para digitar o código depois de acertar a senha.
+    'desafio_login_minutos' => 5,
+    // Códigos errados permitidos no mesmo desafio; depois disso, volta para a senha.
+    'desafio_login_tentativas' => 5,
+
+    // Validade da reautenticação para ações sensíveis (ver senha do certificado, cancelar nota).
+    'reautenticacao_minutos' => (int) env('SEGURANCA_REAUTENTICACAO_MINUTOS', 5),
+];

@@ -1,0 +1,148 @@
+# Portas próprias para rodar junto com outros projetos na mesma máquina.
+# Publicadas só em 127.0.0.1: banco, Redis e MinIO não ficam expostos na rede.
+# Sem `env_file`: variáveis injetadas no container venceriam o phpunit.xml e os
+# testes rodariam no banco de dev.
+services:
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        image: contabil-api-app
+        container_name: contabil-api
+        restart: unless-stopped
+        working_dir: /app
+        environment:
+            XDEBUG_MODE: ${XDEBUG_MODE:-off}
+        volumes:
+            - ./:/app
+        depends_on:
+            - db
+            - db_test
+            - redis
+            - minio
+        extra_hosts:
+            - host.docker.internal:host-gateway
+        networks:
+            - contabil-network
+
+    nginx:
+        image: nginx:alpine
+        container_name: contabil-nginx
+        restart: unless-stopped
+        ports:
+            - "127.0.0.1:8084:80"
+        volumes:
+            - ./:/app
+            - ./.docker/nginx/:/etc/nginx/conf.d/
+        depends_on:
+            - app
+        networks:
+            - contabil-network
+
+    db:
+        image: postgres:18.0-alpine
+        container_name: contabil-db
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: ${DB_DATABASE:-contabil}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:-root}
+            POSTGRES_USER: ${DB_USERNAME:-root}
+        volumes:
+            - pgdata:/var/lib/postgresql
+        ports:
+            - "127.0.0.1:5484:5432"
+        networks:
+            - contabil-network
+
+    # Postgres dedicado à suíte de testes, isolado do de dev acima.
+    db_test:
+        image: postgres:18.0-alpine
+        container_name: contabil-db-test
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: ${DB_TEST_DATABASE:-contabil_test}
+            POSTGRES_PASSWORD: ${DB_TEST_PASSWORD:-root}
+            POSTGRES_USER: ${DB_TEST_USERNAME:-root}
+        volumes:
+            - pgdata_test:/var/lib/postgresql
+        ports:
+            - "127.0.0.1:5486:5432"
+        networks:
+            - contabil-network
+
+    redis:
+        image: redis:alpine
+        container_name: contabil-redis
+        restart: unless-stopped
+        command: redis-server --appendonly yes
+        ports:
+            - "127.0.0.1:6388:6379"
+        volumes:
+            - redisdata:/data
+        networks:
+            - contabil-network
+
+    mailpit:
+        image: axllent/mailpit
+        container_name: contabil-mailpit
+        restart: unless-stopped
+        environment:
+            TZ: America/Sao_Paulo
+        ports:
+            - "127.0.0.1:8049:8025"
+            - "127.0.0.1:1049:1025"
+        networks:
+            - contabil-network
+
+    minio:
+        image: minio/minio
+        container_name: contabil-minio
+        restart: unless-stopped
+        environment:
+            MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+            MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+        volumes:
+            - miniodata:/data
+        ports:
+            - "127.0.0.1:9050:9000"
+            - "127.0.0.1:9051:9001"
+        command: server /data --console-address ":9001"
+        networks:
+            - contabil-network
+
+    scheduler:
+        image: contabil-api-app
+        container_name: contabil-scheduler
+        restart: unless-stopped
+        working_dir: /app
+        volumes:
+            - ./:/app
+        command: php artisan schedule:work
+        depends_on:
+            - app
+        networks:
+            - contabil-network
+
+    worker:
+        image: contabil-api-app
+        container_name: contabil-worker
+        restart: unless-stopped
+        working_dir: /app
+        volumes:
+            - ./:/app
+        command: php artisan queue:work --tries=3 --backoff=10 --max-time=3600
+        depends_on:
+            - app
+            - db
+        networks:
+            - contabil-network
+
+networks:
+    contabil-network:
+        driver: bridge
+
+volumes:
+    pgdata:
+    pgdata_test:
+    miniodata:
+    redisdata:
