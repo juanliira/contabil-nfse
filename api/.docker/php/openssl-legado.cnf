@@ -1,0 +1,16 @@
+# Muitos certificados A1 do ICP-Brasil vêm em .pfx com cifras antigas (RC2/3DES),
+# que o OpenSSL 3 só lê com o provedor "legacy" ligado. O "default" continua ativo.
+openssl_conf = openssl_init
+
+[openssl_init]
+providers = provider_sect
+
+[provider_sect]
+default = default_sect
+legacy = legacy_sect
+
+[default_sect]
+activate = 1
+
+[legacy_sect]
+activate = 1

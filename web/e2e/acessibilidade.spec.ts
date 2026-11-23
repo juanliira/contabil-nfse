@@ -41,6 +41,12 @@ test("telas principais sem violações de acessibilidade (tema claro e escuro)",
 
     await visitar(page, "/", /Boa (tarde|noite)|Bom dia/);
     await semViolacoes(page, `painel (${tema})`);
+    await visitar(page, "/empresas", "Empresas");
+    await semViolacoes(page, `empresas (${tema})`);
+    await page.getByRole("link", { name: /Demo Sistemas/ }).click();
+    await expect(page.getByRole("heading", { name: "Demo Sistemas" })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await semViolacoes(page, `empresa (${tema})`);
     await visitar(page, "/usuarios", "Usuários");
     await semViolacoes(page, `usuários (${tema})`);
     await visitar(page, "/conta", "Dados do escritório");

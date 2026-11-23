@@ -34,3 +34,6 @@ settings.json
 
 docs/plans/
 docs/.reviews/
+
+# Certificado de teste gerado pelo globalSetup
+/e2e/.tmp/

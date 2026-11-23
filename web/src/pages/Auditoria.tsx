@@ -24,6 +24,9 @@ const TODOS = "todos";
 const POR_PAGINA = 50;
 
 const TIPOS: Record<TipoRegistroAuditoria, string> = {
+  empresa: "Empresas",
+  atividade: "Atividades",
+  certificado: "Certificados",
   usuario: "Usuários",
   conta: "Escritório",
 };
@@ -37,11 +40,14 @@ const ACOES: Record<AcaoAuditoria, string> = {
   duas_etapas_ativada: "Duas etapas ativada",
   duas_etapas_desativada: "Duas etapas desativada",
   codigos_recuperacao_gerados: "Novos códigos de recuperação",
+  certificado_senha_revelada: "Senha do certificado vista",
+  certificado_baixado: "Certificado baixado",
 };
 
 /** Usuário ainda não tem página própria: o log leva para a lista. */
 const ROTA_DESTINO: Record<NonNullable<RegistroAuditoria["destino"]>["tipo"], (id: number) => string> = {
   usuario: () => "/usuarios",
+  empresa: (id) => `/empresas/${id}`,
 };
 
 function rotuloDia(iso: string): string {
@@ -157,7 +163,7 @@ export default function Auditoria() {
 
   return (
     <MainLayout variante="largo">
-      <PageHeader title="Auditoria" subtitle="Quem alterou o quê no escritório: dados, usuários, papéis e segurança." />
+      <PageHeader title="Auditoria" subtitle="Quem alterou o quê: empresas, certificados, usuários, papéis e segurança." />
 
       <section aria-label="Filtros" className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="space-y-1.5">

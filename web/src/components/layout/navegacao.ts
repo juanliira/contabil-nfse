@@ -1,4 +1,4 @@
-import { History, LayoutDashboard, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import { Building2, History, LayoutDashboard, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 
 import type { RotaComPermissao } from "@/config/permissoesRotas";
 import type { TipoUsuario } from "@/types";
@@ -19,11 +19,15 @@ export interface GrupoNavegacao {
 }
 
 // Cada item declara só a rota; a permissão vem de `permissoesRotas`.
-// Etapas seguintes acrescentam Empresas, Notas fiscais, Guias e Documentos.
+// Etapas seguintes acrescentam Notas fiscais, Guias e Documentos.
 export const NAVEGACAO: GrupoNavegacao[] = [
   {
     titulo: "Início",
-    itens: [{ nome: "Painel", href: "/", icone: LayoutDashboard, noCelular: true }],
+    itens: [
+      { nome: "Painel", href: "/", icone: LayoutDashboard, noCelular: true },
+      { nome: "Empresas", href: "/empresas", icone: Building2, noCelular: true, so: "escritorio" },
+      { nome: "Minha empresa", href: "/empresas", icone: Building2, noCelular: true, so: "cliente" },
+    ],
   },
   {
     titulo: "Escritório",
@@ -46,6 +50,7 @@ export function itemAtivo(href: string, pathname: string): boolean {
 }
 
 /** Item do menu da página atual (detalhes caem no item pai). */
-export function itemDaPagina(pathname: string): ItemNavegacao | undefined {
-  return TODOS_OS_ITENS.find((i) => i.href !== "/" && itemAtivo(i.href, pathname)) ?? (pathname === "/" ? TODOS_OS_ITENS[0] : undefined);
+export function itemDaPagina(pathname: string, tipo?: TipoUsuario): ItemNavegacao | undefined {
+  const doLado = TODOS_OS_ITENS.filter((i) => !i.so || i.so === tipo);
+  return doLado.find((i) => i.href !== "/" && itemAtivo(i.href, pathname)) ?? (pathname === "/" ? doLado[0] : undefined);
 }

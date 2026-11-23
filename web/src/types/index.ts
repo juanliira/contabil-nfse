@@ -4,7 +4,12 @@ export type Permissao =
   | "equipe.gerenciar"
   | "clientes.gerenciar"
   | "conta.gerenciar"
-  | "auditoria.ver";
+  | "auditoria.ver"
+  | "empresas.ver"
+  | "empresas.gerenciar"
+  | "textos.gerenciar"
+  | "certificado.gerenciar"
+  | "certificado.revelar";
 
 /** Papéis do MVP (espelha `App\Enums\Permissao\PapelEnum`). */
 export type Papel = "dono" | "equipe" | "cliente";
@@ -107,7 +112,7 @@ export interface ResumoUsuario {
   nome: string;
 }
 
-export type TipoRegistroAuditoria = "conta" | "usuario";
+export type TipoRegistroAuditoria = "conta" | "usuario" | "empresa" | "atividade" | "certificado";
 export type AcaoAuditoria =
   | "created"
   | "updated"
@@ -116,7 +121,9 @@ export type AcaoAuditoria =
   | "papel_alterado"
   | "duas_etapas_ativada"
   | "duas_etapas_desativada"
-  | "codigos_recuperacao_gerados";
+  | "codigos_recuperacao_gerados"
+  | "certificado_senha_revelada"
+  | "certificado_baixado";
 
 /** Registro do log já traduzido pela API (rótulos, enums e datas formatados). */
 export interface RegistroAuditoria {
@@ -128,9 +135,95 @@ export interface RegistroAuditoria {
   registroId: number;
   registroDescricao: string | null;
   /** Tela para onde o registro leva; nulo quando foi excluído ou não tem tela própria. */
-  destino: { tipo: "usuario"; id: number } | null;
+  destino: { tipo: "usuario" | "empresa"; id: number } | null;
   usuario: ResumoUsuario | null;
   alteracoes: { campo: string; rotulo: string; de: string | null; para: string | null }[];
   ip: string | null;
   criadoEm: string;
+}
+
+export type AnexoSimples = "III" | "IV" | "V";
+export type AmbienteEmissao = "producao_restrita" | "producao";
+
+export interface Endereco {
+  logradouro: string | null;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  cep: string | null;
+}
+
+/** Só metadados: senha e arquivo saem apenas pelas rotas de revelar e baixar. */
+export interface Certificado {
+  titular: string;
+  cnpjTitular: string;
+  emissor: string | null;
+  numeroSerie: string;
+  validoDe: string;
+  validoAte: string;
+  vencido: boolean;
+  diasParaVencer: number;
+  enviadoEm: string | null;
+}
+
+export interface PendenciaEmpresa {
+  codigo: "SEM_CERTIFICADO" | "CERTIFICADO_VENCIDO" | "SEM_INSCRICAO_MUNICIPAL" | "SEM_MUNICIPIO" | "SEM_ANEXO" | "SEM_ATIVIDADE";
+  mensagem: string;
+}
+
+export interface Empresa {
+  id: number;
+  cnpj: string;
+  razaoSocial: string;
+  nomeFantasia: string | null;
+  nomeExibicao: string;
+  inscricaoMunicipal: string | null;
+  municipioIbge: string | null;
+  municipioNome: string | null;
+  uf: string | null;
+  endereco: Endereco | null;
+  regime: "simples_me_epp";
+  anexoSimples: AnexoSimples | null;
+  /** String decimal ("120000.50"). */
+  receitaInicial12m: string;
+  serieDps: string;
+  proximoNumeroDps: number;
+  ambienteEmissao: AmbienteEmissao;
+  emailsPadrao: string[];
+  ativa: boolean;
+  certificado: Certificado | null;
+  pendencias: PendenciaEmpresa[];
+  podeEmitir: boolean;
+  /** Só para quem gerencia a empresa. */
+  clientes?: { id: number; nome: string; email: string; status: StatusUsuario }[];
+  criadoEm: string | null;
+}
+
+export interface Atividade {
+  id: number;
+  codigoTributacaoNacional: string;
+  itemListaServico: string;
+  cnae: string | null;
+  nbs: string | null;
+  descricao: string;
+  padrao: boolean;
+}
+
+export interface TextoDescricao {
+  id: number;
+  titulo: string;
+  texto: string;
+}
+
+/** Dados públicos do CNPJ (consulta à Receita pela API). */
+export interface DadosCnpj {
+  cnpj: string;
+  razaoSocial: string;
+  nomeFantasia: string | null;
+  municipioIbge: string | null;
+  municipioNome: string | null;
+  uf: string | null;
+  endereco: Endereco;
+  cnaes: { codigo: string; descricao: string }[];
+  situacao: string | null;
 }

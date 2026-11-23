@@ -26,6 +26,11 @@
         <env name="BCRYPT_ROUNDS" value="4" force="true"/>
         <!-- Limite por IP das rotas públicas de auth: fixo aqui para a suíte não depender do .env local. -->
         <env name="AUTH_TENTATIVAS_POR_MINUTO" value="100" force="true"/>
+        <!-- Chave só da suíte (32 bytes). Nunca usar fora dos testes. -->
+        <env name="CERTIFICADO_CHAVE_MESTRA" value="base64:dGVzdGUtdGVzdGUtdGVzdGUtdGVzdGUtdGVzdGUtMTI=" force="true"/>
+        <env name="CERTIFICADO_CHAVE_MESTRA_ANTERIOR" value="" force="true"/>
+        <!-- Nenhum teste usa rede. -->
+        <env name="CONSULTA_CNPJ_PROVEDOR" value="falso" force="true"/>
         <env name="BROADCAST_CONNECTION" value="null" force="true"/>
         <env name="CACHE_STORE" value="array" force="true"/>
         <!-- Testes sempre no Postgres de teste: FKs compostas e CHECK fazem parte da segurança. -->

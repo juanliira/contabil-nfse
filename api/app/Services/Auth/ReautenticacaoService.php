@@ -17,6 +17,8 @@ readonly class ReautenticacaoService implements ReautenticacaoServiceInterface
 {
     private const string CHAVE = 'reautenticado_em';
 
+    private const string CHAVE_EXPLICITA = 'reautenticado_explicito_em';
+
     public function __construct(
         private DuasEtapasServiceInterface $duasEtapasService,
         private RegistradorAcesso $registradorAcesso,
@@ -36,17 +38,22 @@ readonly class ReautenticacaoService implements ReautenticacaoServiceInterface
         }
 
         $this->registradorAcesso->gravar(RegistroAcesso::REAUTENTICACAO, $usuario);
-        $this->marcar($sessao);
+        $this->marcar($sessao, explicita: true);
     }
 
-    public function marcar(Session $sessao): void
+    public function marcar(Session $sessao, bool $explicita = false): void
     {
-        $sessao->put(self::CHAVE, now()->getTimestamp());
+        $agora = now()->getTimestamp();
+        $sessao->put(self::CHAVE, $agora);
+
+        if ($explicita) {
+            $sessao->put(self::CHAVE_EXPLICITA, $agora);
+        }
     }
 
-    public function estaRecente(Session $sessao): bool
+    public function estaRecente(Session $sessao, bool $exigirExplicita = false): bool
     {
-        $em = $sessao->get(self::CHAVE);
+        $em = $sessao->get($exigirExplicita ? self::CHAVE_EXPLICITA : self::CHAVE);
         $validade = (int) config('seguranca.reautenticacao_minutos', 5) * 60;
 
         return is_int($em) && $em + $validade >= now()->getTimestamp();

@@ -5,6 +5,10 @@ use App\Http\Controllers\Auditoria\AuditoriaController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\DuasEtapasController;
 use App\Http\Controllers\Conta\ContaController;
+use App\Http\Controllers\Empresa\AtividadeController;
+use App\Http\Controllers\Empresa\CertificadoController;
+use App\Http\Controllers\Empresa\EmpresaController;
+use App\Http\Controllers\Empresa\TextoDescricaoController;
 use App\Http\Controllers\Midia\MidiaController;
 use App\Http\Controllers\Usuario\UsuarioController;
 use Illuminate\Support\Facades\Route;
@@ -91,6 +95,57 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
                 Route::patch('/{usuarioId}', [UsuarioController::class, 'update'])
                     ->whereNumber('usuarioId')
                     ->middleware('permissao:'.P::EQUIPE_GERENCIAR->value.','.P::CLIENTES_GERENCIAR->value);
+            });
+
+            // Empresas (ESPECIFICACAO M2/M3). O recorte do cliente (só as vinculadas) é do service:
+            // empresa fora do recorte responde 404.
+            Route::get('/empresas', [EmpresaController::class, 'index'])
+                ->middleware('permissao:'.P::EMPRESAS_VER->value);
+            Route::post('/empresas', [EmpresaController::class, 'store'])
+                ->middleware('permissao:'.P::EMPRESAS_GERENCIAR->value);
+            Route::get('/empresas/consulta-cnpj/{cnpj}', [EmpresaController::class, 'consultarCnpj'])
+                ->where('cnpj', '[0-9]{14}')
+                ->middleware(['permissao:'.P::EMPRESAS_GERENCIAR->value, 'throttle:20,1']);
+
+            Route::prefix('/empresas/{empresaId}')->whereNumber('empresaId')->group(function () {
+                Route::get('/', [EmpresaController::class, 'show'])
+                    ->middleware('permissao:'.P::EMPRESAS_VER->value);
+                Route::put('/', [EmpresaController::class, 'update'])
+                    ->middleware('permissao:'.P::EMPRESAS_GERENCIAR->value);
+                Route::patch('/ativa', [EmpresaController::class, 'ativa'])
+                    ->middleware('permissao:'.P::EMPRESAS_GERENCIAR->value);
+                Route::put('/clientes', [EmpresaController::class, 'clientes'])
+                    ->middleware('permissao:'.P::EMPRESAS_GERENCIAR->value);
+
+                Route::get('/atividades', [AtividadeController::class, 'index'])
+                    ->middleware('permissao:'.P::EMPRESAS_VER->value);
+                Route::post('/atividades', [AtividadeController::class, 'store'])
+                    ->middleware('permissao:'.P::EMPRESAS_GERENCIAR->value);
+                Route::put('/atividades/{atividadeId}', [AtividadeController::class, 'update'])->whereNumber('atividadeId')
+                    ->middleware('permissao:'.P::EMPRESAS_GERENCIAR->value);
+                Route::delete('/atividades/{atividadeId}', [AtividadeController::class, 'destroy'])->whereNumber('atividadeId')
+                    ->middleware('permissao:'.P::EMPRESAS_GERENCIAR->value);
+                Route::post('/atividades/{atividadeId}/padrao', [AtividadeController::class, 'padrao'])->whereNumber('atividadeId')
+                    ->middleware('permissao:'.P::EMPRESAS_GERENCIAR->value);
+
+                Route::get('/textos', [TextoDescricaoController::class, 'index'])
+                    ->middleware('permissao:'.P::EMPRESAS_VER->value);
+                Route::post('/textos', [TextoDescricaoController::class, 'store'])
+                    ->middleware('permissao:'.P::TEXTOS_GERENCIAR->value);
+                Route::put('/textos/{textoId}', [TextoDescricaoController::class, 'update'])->whereNumber('textoId')
+                    ->middleware('permissao:'.P::TEXTOS_GERENCIAR->value);
+                Route::delete('/textos/{textoId}', [TextoDescricaoController::class, 'destroy'])->whereNumber('textoId')
+                    ->middleware('permissao:'.P::TEXTOS_GERENCIAR->value);
+
+                // Certificado A1 (§8). Ver a senha e baixar: reautenticação recente + limite no service (RN12).
+                Route::get('/certificado', [CertificadoController::class, 'show'])
+                    ->middleware('permissao:'.P::EMPRESAS_VER->value);
+                Route::post('/certificado', [CertificadoController::class, 'store'])
+                    ->middleware(['permissao:'.P::CERTIFICADO_GERENCIAR->value, 'throttle:10,1']);
+                Route::post('/certificado/revelar-senha', [CertificadoController::class, 'revelarSenha'])
+                    ->middleware(['permissao:'.P::CERTIFICADO_REVELAR->value, 'reautenticado:explicita']);
+                Route::get('/certificado/arquivo', [CertificadoController::class, 'baixar'])
+                    ->middleware(['permissao:'.P::CERTIFICADO_REVELAR->value, 'reautenticado:explicita']);
             });
 
             // Log de auditoria: só o Dono.

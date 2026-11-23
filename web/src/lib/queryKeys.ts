@@ -1,4 +1,5 @@
 import type { FiltrosAuditoria } from "@/services/auditoriaService";
+import type { FiltrosEmpresas } from "@/services/empresaService";
 import type { FiltrosUsuarios } from "@/services/usuarioService";
 
 /**
@@ -19,4 +20,11 @@ export const queryKeys = {
     lista: (contaId: string, filtros: FiltrosUsuarios) => ["conta", contaId, "usuarios", "lista", filtros] as const,
   },
   auditoria: (contaId: string, filtros: FiltrosAuditoria) => ["conta", contaId, "auditoria", filtros] as const,
+  empresas: {
+    todos: (contaId: string) => ["conta", contaId, "empresas"] as const,
+    lista: (contaId: string, filtros: FiltrosEmpresas) => ["conta", contaId, "empresas", "lista", filtros] as const,
+    detalhe: (contaId: string, id: number) => ["conta", contaId, "empresas", "detalhe", id] as const,
+    atividades: (contaId: string, id: number) => ["conta", contaId, "empresas", "detalhe", id, "atividades"] as const,
+    textos: (contaId: string, id: number) => ["conta", contaId, "empresas", "detalhe", id, "textos"] as const,
+  },
 };

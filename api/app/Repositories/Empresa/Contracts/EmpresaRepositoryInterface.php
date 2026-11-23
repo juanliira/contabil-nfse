@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repositories\Empresa\Contracts;
+
+use App\Exceptions\Empresa\EmpresaNaoEncontradaException;
+use App\Models\Empresa;
+use App\Models\User;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+
+interface EmpresaRepositoryInterface
+{
+    /**
+     * Empresas que a pessoa enxerga: todas da conta para o escritório, só as
+     * vinculadas para o cliente.
+     *
+     * @param  array{busca?: ?string, ativa?: ?bool}  $filtros
+     */
+    public function listarVisiveis(User $usuario, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator;
+
+    /**
+     * @throws EmpresaNaoEncontradaException
+     */
+    public function buscarVisivel(User $usuario, int $id): Empresa;
+
+    public function cnpjEmUso(int $contaId, string $cnpj, ?int $ignorarId = null): bool;
+
+    /** @param  array<string, mixed>  $dados */
+    public function criar(array $dados): Empresa;
+
+    /** @param  array<string, mixed>  $dados */
+    public function atualizar(Empresa $empresa, array $dados): Empresa;
+
+    /** @param  list<int>  $usuarioIds */
+    public function sincronizarClientes(Empresa $empresa, array $usuarioIds): void;
+}

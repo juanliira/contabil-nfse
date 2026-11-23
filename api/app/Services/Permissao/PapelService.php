@@ -10,8 +10,7 @@ use App\Enums\Permissao\PermissoesEnum;
 use App\Models\Conta;
 use App\Models\User;
 use App\Services\Permissao\Contracts\PapelServiceInterface;
-use Illuminate\Support\Facades\Event;
-use OwenIt\Auditing\Events\AuditCustom;
+use App\Support\Auditoria\EventoAuditoria;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -48,7 +47,8 @@ readonly class PapelService implements PapelServiceInterface
         $usuario->unsetRelation('roles')->unsetRelation('permissions');
 
         if ($anterior !== $papel) {
-            $this->auditarTrocaDePapel($usuario, $anterior, $papel);
+            // Papel vive nas tabelas do Spatie, fora do model: registra à parte.
+            EventoAuditoria::registrar($usuario, AcaoAuditoriaEnum::PAPEL_ALTERADO, ['papel' => $anterior?->value], ['papel' => $papel->value]);
         }
     }
 
@@ -71,20 +71,6 @@ readonly class PapelService implements PapelServiceInterface
             ->sort()
             ->values()
             ->all();
-    }
-
-    /** Papel vive nas tabelas do Spatie, fora do model: registra à parte (§4.5 "User e permissões"). */
-    private function auditarTrocaDePapel(User $usuario, ?PapelEnum $anterior, PapelEnum $novo): void
-    {
-        $usuario->auditEvent = AcaoAuditoriaEnum::PAPEL_ALTERADO->value;
-        $usuario->isCustomEvent = true;
-        $usuario->auditCustomOld = ['papel' => $anterior?->value];
-        $usuario->auditCustomNew = ['papel' => $novo->value];
-        Event::dispatch(new AuditCustom($usuario));
-
-        $usuario->isCustomEvent = false;
-        $usuario->auditCustomOld = $usuario->auditCustomNew = null;
-        $usuario->auditEvent = null;
     }
 
     private function garantirCatalogoDePermissoes(): void

@@ -21,6 +21,15 @@ enum PermissoesEnum: string
     case CONTA_GERENCIAR = 'conta.gerenciar';
     case AUDITORIA_VER = 'auditoria.ver';
 
+    // Empresas: o cliente vê só as vinculadas a ele (recorte no service).
+    case EMPRESAS_VER = 'empresas.ver';
+    // Cadastro, configuração fiscal, atividades e vínculo de clientes: só o escritório.
+    case EMPRESAS_GERENCIAR = 'empresas.gerenciar';
+    case TEXTOS_GERENCIAR = 'textos.gerenciar';
+    case CERTIFICADO_GERENCIAR = 'certificado.gerenciar';
+    // Ver a senha e baixar o arquivo (RN12, D4): sempre com reautenticação.
+    case CERTIFICADO_REVELAR = 'certificado.revelar';
+
     public function descricao(): string
     {
         return match ($this) {
@@ -29,6 +38,11 @@ enum PermissoesEnum: string
             self::CLIENTES_GERENCIAR => 'Convidar e desativar usuários dos clientes',
             self::CONTA_GERENCIAR => 'Alterar os dados e o logo do escritório',
             self::AUDITORIA_VER => 'Ver o log de auditoria',
+            self::EMPRESAS_VER => 'Ver empresas (o cliente vê só as suas)',
+            self::EMPRESAS_GERENCIAR => 'Cadastrar empresas, configuração fiscal, atividades e clientes vinculados',
+            self::TEXTOS_GERENCIAR => 'Cadastrar textos de descrição das notas',
+            self::CERTIFICADO_GERENCIAR => 'Enviar e trocar o certificado digital A1',
+            self::CERTIFICADO_REVELAR => 'Ver a senha e baixar o certificado digital A1',
         };
     }
 
@@ -53,9 +67,19 @@ enum PermissoesEnum: string
             PapelEnum::EQUIPE => [
                 self::USUARIOS_VER->value,
                 self::CLIENTES_GERENCIAR->value,
+                self::EMPRESAS_VER->value,
+                self::EMPRESAS_GERENCIAR->value,
+                self::TEXTOS_GERENCIAR->value,
+                self::CERTIFICADO_GERENCIAR->value,
+                self::CERTIFICADO_REVELAR->value,
             ],
-            // O cliente ganha as permissões de nota, certificado e guias nas próximas etapas.
-            PapelEnum::CLIENTE => [],
+            // O cliente ganha as permissões de nota e guias nas próximas etapas.
+            PapelEnum::CLIENTE => [
+                self::EMPRESAS_VER->value,
+                self::TEXTOS_GERENCIAR->value,
+                self::CERTIFICADO_GERENCIAR->value,
+                self::CERTIFICADO_REVELAR->value,
+            ],
         };
     }
 }

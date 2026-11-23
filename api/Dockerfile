@@ -49,4 +49,8 @@ WORKDIR /app
 COPY .docker/php/custom.ini /usr/local/etc/php/conf.d/custom.ini
 COPY .docker/php/xdebug.ini /usr/local/etc/php/conf.d/xdebug.ini
 
+# Certificado A1 em .pfx com cifras antigas (ver o comentário no arquivo).
+COPY .docker/php/openssl-legado.cnf /usr/local/etc/openssl-legado.cnf
+ENV OPENSSL_CONF=/usr/local/etc/openssl-legado.cnf
+
 USER $user

@@ -19,7 +19,12 @@ interface ReautenticacaoServiceInterface
      */
     public function reautenticar(User $usuario, string $senha, ?string $codigo, Session $sessao): void;
 
-    public function marcar(Session $sessao): void;
+    /**
+     * `$explicita`: a pessoa confirmou na caixa "Confirme que é você" (não só entrou).
+     * Login e cadastro marcam só a reautenticação comum.
+     */
+    public function marcar(Session $sessao, bool $explicita = false): void;
 
-    public function estaRecente(Session $sessao): bool;
+    /** `$exigirExplicita`: para o certificado (RN12), entrar há pouco não basta. */
+    public function estaRecente(Session $sessao, bool $exigirExplicita = false): bool;
 }

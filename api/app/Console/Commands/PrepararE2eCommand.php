@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Models\Certificado;
+use App\Models\Empresa;
 use App\Models\User;
+use App\Services\Midia\MidiaService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Deixa a conta de demonstração no estado que a suíte e2e espera, antes e
  * depois de rodar. Só em ambiente local e só em contas `demo`:
- * - apaga usuários convidados pela suíte (e-mail `@e2e.invalid`);
+ * - apaga usuários convidados pela suíte (e-mail `@e2e.invalid`), empresas que ela
+ *   cadastrou (razão social "E2E ...") e os certificados enviados à conta demo;
  * - `dono@demo.local` fica com duas etapas ativas e a chave fixa abaixo
  *   (a mesma de `web/e2e/helpers.ts`), para a suíte gerar o código;
  * - `equipe@demo.local` fica sem duas etapas, para a suíte ativar pela tela.
@@ -37,6 +42,15 @@ class PrepararE2eCommand extends Command
             $daDemo = fn () => User::query()->withoutGlobalScopes()->whereHas('conta', fn ($q) => $q->where('demo', true));
 
             $daDemo()->where('email', 'like', '%@e2e.invalid')->forceDelete();
+
+            $contasDemo = DB::table('contas')->where('demo', true)->pluck('id');
+            Certificado::query()->withoutGlobalScopes()->whereIn('conta_id', $contasDemo)->get()
+                ->each(function (Certificado $c): void {
+                    Storage::disk(MidiaService::disco())->delete($c->arquivo_caminho);
+                    $c->delete();
+                });
+            Empresa::query()->withoutGlobalScopes()->whereIn('conta_id', $contasDemo)->where('razao_social', 'like', 'E2E %')->delete();
+            DB::table('textos_descricao')->whereIn('conta_id', $contasDemo)->where('titulo', 'like', 'E2E %')->delete();
 
             $daDemo()->where('email', 'dono@demo.local')->first()?->forceFill([
                 'totp_segredo' => self::SEGREDO_TOTP_DEMO,

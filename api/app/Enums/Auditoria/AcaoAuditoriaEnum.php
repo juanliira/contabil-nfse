@@ -15,6 +15,8 @@ enum AcaoAuditoriaEnum: string
     case DUAS_ETAPAS_ATIVADA = 'duas_etapas_ativada';
     case DUAS_ETAPAS_DESATIVADA = 'duas_etapas_desativada';
     case CODIGOS_RECUPERACAO_GERADOS = 'codigos_recuperacao_gerados';
+    case CERTIFICADO_SENHA_REVELADA = 'certificado_senha_revelada';
+    case CERTIFICADO_BAIXADO = 'certificado_baixado';
 
     public function rotulo(): string
     {
@@ -27,6 +29,8 @@ enum AcaoAuditoriaEnum: string
             self::DUAS_ETAPAS_ATIVADA => 'Ativou a verificação em duas etapas',
             self::DUAS_ETAPAS_DESATIVADA => 'Desativou a verificação em duas etapas',
             self::CODIGOS_RECUPERACAO_GERADOS => 'Gerou novos códigos de recuperação',
+            self::CERTIFICADO_SENHA_REVELADA => 'Viu a senha do certificado',
+            self::CERTIFICADO_BAIXADO => 'Baixou o certificado',
         };
     }
 }

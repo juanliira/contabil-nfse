@@ -6,7 +6,10 @@ namespace App\Services\Auditoria;
 
 use App\Enums\Auditoria\AcaoAuditoriaEnum;
 use App\Enums\Auditoria\TipoRegistroAuditoriaEnum as Tipo;
+use App\Models\Atividade;
 use App\Models\Auditoria;
+use App\Models\Certificado;
+use App\Models\Empresa;
 use App\Models\User;
 use App\Repositories\Auditoria\Contracts\AuditoriaRepositoryInterface;
 use App\Services\Auditoria\Contracts\AuditoriaServiceInterface;
@@ -24,12 +27,20 @@ readonly class AuditoriaService implements AuditoriaServiceInterface
     /** Campos técnicos ou já representados por outro. */
     private const OCULTOS = [
         'id', 'conta_id', 'external_id', 'created_at', 'updated_at', 'deleted_at',
-        'logo_caminho', 'email_verified_at',
+        'logo_caminho', 'email_verified_at', 'empresa_id', 'enviado_por', 'regime',
     ];
 
     private const ROTULOS = [
         'nome' => 'Nome', 'name' => 'Nome', 'email' => 'E-mail', 'telefone' => 'Telefone', 'status' => 'Status',
         'papel' => 'Papel', 'tipo' => 'Tipo', 'cnpj' => 'CNPJ', 'demo' => 'Demonstração',
+        'razao_social' => 'Razão social', 'nome_fantasia' => 'Nome fantasia', 'inscricao_municipal' => 'Inscrição municipal',
+        'municipio_ibge' => 'Município (IBGE)', 'municipio_nome' => 'Município', 'uf' => 'UF', 'endereco' => 'Endereço',
+        'anexo_simples' => 'Anexo do Simples', 'receita_inicial_12m' => 'Receita dos últimos 12 meses', 'serie_dps' => 'Série da DPS',
+        'ambiente_emissao' => 'Ambiente de emissão', 'emails_padrao' => 'E-mails padrão', 'ativa' => 'Ativa',
+        'codigo_tributacao_nacional' => 'Código de tributação nacional', 'item_lista_servico' => 'Item da lista de serviços',
+        'cnae' => 'CNAE', 'nbs' => 'NBS', 'descricao' => 'Descrição', 'padrao' => 'Padrão',
+        'cnpj_titular' => 'CNPJ do titular', 'titular' => 'Titular', 'emissor' => 'Emissor', 'numero_serie' => 'Número de série',
+        'valido_de' => 'Válido de', 'valido_ate' => 'Válido até', 'ativo' => 'Ativo', 'substituido_em' => 'Substituído em',
     ];
 
     public function __construct(private AuditoriaRepositoryInterface $repositorio) {}
@@ -110,9 +121,12 @@ readonly class AuditoriaService implements AuditoriaServiceInterface
     {
         return match (true) {
             $registro instanceof User => $registro->name,
+            $registro instanceof Empresa => $registro->nomeExibicao(),
+            $registro instanceof Atividade => $registro->descricao,
+            $registro instanceof Certificado => $registro->titular,
             $registro !== null => $registro->getAttribute('nome'),
             // Excluído: usa o que ficou gravado.
-            default => $valores['nome'] ?? $valores['name'] ?? null,
+            default => $valores['nome'] ?? $valores['name'] ?? $valores['nome_fantasia'] ?? $valores['razao_social'] ?? $valores['descricao'] ?? $valores['titular'] ?? null,
         };
     }
 
@@ -128,7 +142,8 @@ readonly class AuditoriaService implements AuditoriaServiceInterface
         }
 
         return match ($tipo) {
-            Tipo::USUARIO => ['tipo' => $tipo->value, 'id' => $id],
+            Tipo::USUARIO, Tipo::EMPRESA => ['tipo' => $tipo->value, 'id' => $id],
+            Tipo::ATIVIDADE, Tipo::CERTIFICADO => ['tipo' => Tipo::EMPRESA->value, 'id' => (int) $registro->getAttribute('empresa_id')],
             default => null,
         };
     }

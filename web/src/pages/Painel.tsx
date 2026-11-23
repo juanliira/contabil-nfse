@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Building2, FileText, Receipt, ShieldCheck, UserPlus } from "lucide-react";
+import { Building2, FileText, Receipt, Settings, ShieldCheck, UserPlus } from "lucide-react";
 
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,6 +29,19 @@ export default function Painel() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
+        {can("empresas.ver") && (
+          <AtalhoCard
+            icone={Building2}
+            titulo={doEscritorio ? "Empresas" : "Minha empresa"}
+            texto={
+              doEscritorio
+                ? "Cadastre as empresas pelo CNPJ, configure as atividades e acompanhe o que falta para cada uma emitir."
+                : "Envie o certificado digital e salve os textos que você usa nas notas."
+            }
+            href="/empresas"
+            acao="Abrir"
+          />
+        )}
         {doEscritorio && can("clientes.gerenciar") && (
           <AtalhoCard
             icone={UserPlus}
@@ -40,7 +53,7 @@ export default function Painel() {
         )}
         {doEscritorio && can("conta.gerenciar") && (
           <AtalhoCard
-            icone={Building2}
+            icone={Settings}
             titulo="Dados do escritório"
             texto="Nome, CNPJ, contato e o logo que aparece no portal dos seus clientes."
             href="/conta"
@@ -65,7 +78,7 @@ export default function Painel() {
               Em breve
             </CardTitle>
             <CardDescription>
-              Empresas, certificado digital, emissão de NFS-e e guias de imposto chegam nas próximas etapas.
+              A emissão de NFS-e, as guias de imposto e os documentos chegam nas próximas etapas.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex gap-2 text-muted-foreground">

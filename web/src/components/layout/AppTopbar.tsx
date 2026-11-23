@@ -13,7 +13,7 @@ export function AppTopbar() {
   const { usuario, conta } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { pathname } = useLocation();
-  const pagina = itemDaPagina(pathname);
+  const pagina = itemDaPagina(pathname, usuario?.tipo);
   const emDetalhe = pagina && pagina.href !== "/" && pathname !== pagina.href;
 
   return (

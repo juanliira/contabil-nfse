@@ -2,6 +2,12 @@
 
 return [
 
+    // Consulta pública de CNPJ (ESPECIFICACAO M2). `falso` devolve dados fixos, sem rede.
+    'consulta_cnpj' => [
+        'provedor' => env('CONSULTA_CNPJ_PROVEDOR', 'brasilapi'),
+        'url' => env('CONSULTA_CNPJ_URL', 'https://brasilapi.com.br'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

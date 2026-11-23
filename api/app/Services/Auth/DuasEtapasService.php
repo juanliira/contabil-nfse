@@ -9,9 +9,8 @@ use App\Exceptions\Auth\CodigoDuasEtapasInvalidoException;
 use App\Exceptions\Auth\OperacaoDuasEtapasNaoPermitidaException;
 use App\Models\User;
 use App\Services\Auth\Contracts\DuasEtapasServiceInterface;
+use App\Support\Auditoria\EventoAuditoria;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
-use OwenIt\Auditing\Events\AuditCustom;
 use PragmaRX\Google2FA\Google2FA;
 
 /**
@@ -61,7 +60,7 @@ readonly class DuasEtapasService implements DuasEtapasServiceInterface
             'codigos_recuperacao' => $hashes,
         ])->saveQuietly();
 
-        $this->auditar($usuario, AcaoAuditoriaEnum::DUAS_ETAPAS_ATIVADA);
+        EventoAuditoria::registrar($usuario, AcaoAuditoriaEnum::DUAS_ETAPAS_ATIVADA);
 
         return $codigos;
     }
@@ -97,7 +96,7 @@ readonly class DuasEtapasService implements DuasEtapasServiceInterface
 
         [$codigos, $hashes] = $this->novosCodigosRecuperacao();
         $usuario->forceFill(['codigos_recuperacao' => $hashes])->saveQuietly();
-        $this->auditar($usuario, AcaoAuditoriaEnum::CODIGOS_RECUPERACAO_GERADOS);
+        EventoAuditoria::registrar($usuario, AcaoAuditoriaEnum::CODIGOS_RECUPERACAO_GERADOS);
 
         return $codigos;
     }
@@ -119,7 +118,7 @@ readonly class DuasEtapasService implements DuasEtapasServiceInterface
             'codigos_recuperacao' => null,
         ])->saveQuietly();
 
-        $this->auditar($usuario, AcaoAuditoriaEnum::DUAS_ETAPAS_DESATIVADA);
+        EventoAuditoria::registrar($usuario, AcaoAuditoriaEnum::DUAS_ETAPAS_DESATIVADA);
     }
 
     /** Passo de 30 s do código, se for válido e mais novo que o último usado. */
@@ -205,19 +204,5 @@ readonly class DuasEtapasService implements DuasEtapasServiceInterface
             'digits' => 6,
             'period' => 30,
         ], '', '&', PHP_QUERY_RFC3986);
-    }
-
-    /** Os campos de duas etapas ficam fora da auditoria automática; o fato em si entra no log. */
-    private function auditar(User $usuario, AcaoAuditoriaEnum $acao): void
-    {
-        $usuario->auditEvent = $acao->value;
-        $usuario->isCustomEvent = true;
-        $usuario->auditCustomOld = [];
-        $usuario->auditCustomNew = [];
-        Event::dispatch(new AuditCustom($usuario));
-
-        $usuario->isCustomEvent = false;
-        $usuario->auditCustomOld = $usuario->auditCustomNew = null;
-        $usuario->auditEvent = null;
     }
 }

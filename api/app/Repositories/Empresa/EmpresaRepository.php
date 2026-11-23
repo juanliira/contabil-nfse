@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repositories\Empresa;
+
+use App\Exceptions\Empresa\EmpresaNaoEncontradaException;
+use App\Models\Empresa;
+use App\Models\User;
+use App\Repositories\Empresa\Contracts\EmpresaRepositoryInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+
+class EmpresaRepository implements EmpresaRepositoryInterface
+{
+    public function listarVisiveis(User $usuario, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator
+    {
+        $busca = $filtros['busca'] ?? null;
+        $digitos = $busca !== null ? preg_replace('/\D/', '', $busca) : '';
+
+        return $this->visiveis($usuario)
+            ->with('certificadoAtivo')
+            ->withCount(['atividades', 'usuarios'])
+            ->when($busca, fn (Builder $q) => $q->where(fn (Builder $w) => $w
+                ->where('razao_social', 'ilike', '%'.addcslashes((string) $busca, '%_\\').'%')
+                ->orWhere('nome_fantasia', 'ilike', '%'.addcslashes((string) $busca, '%_\\').'%')
+                ->when($digitos !== '', fn (Builder $c) => $c->orWhere('cnpj', 'like', "%{$digitos}%"))))
+            ->when(isset($filtros['ativa']), fn (Builder $q) => $q->where('ativa', $filtros['ativa']))
+            ->orderByRaw('coalesce(nome_fantasia, razao_social)')
+            ->paginate(perPage: $porPagina, page: $pagina);
+    }
+
+    public function buscarVisivel(User $usuario, int $id): Empresa
+    {
+        $empresa = $this->visiveis($usuario)->find($id);
+
+        if ($empresa === null) {
+            throw new EmpresaNaoEncontradaException;
+        }
+
+        return $empresa;
+    }
+
+    public function cnpjEmUso(int $contaId, string $cnpj, ?int $ignorarId = null): bool
+    {
+        return Empresa::query()->withoutGlobalScopes()
+            ->where('conta_id', $contaId)
+            ->where('cnpj', $cnpj)
+            ->when($ignorarId, fn (Builder $q) => $q->whereKeyNot($ignorarId))
+            ->exists();
+    }
+
+    public function criar(array $dados): Empresa
+    {
+        // refresh(): traz os padrões do banco (regime, numeração da DPS) para o model.
+        return Empresa::query()->create($dados)->refresh();
+    }
+
+    public function atualizar(Empresa $empresa, array $dados): Empresa
+    {
+        $empresa->fill($dados)->save();
+
+        return $empresa->refresh();
+    }
+
+    public function sincronizarClientes(Empresa $empresa, array $usuarioIds): void
+    {
+        $empresa->usuarios()->sync(
+            collect($usuarioIds)->mapWithKeys(fn (int $id) => [$id => ['conta_id' => $empresa->conta_id]])->all(),
+        );
+    }
+
+    /** O recorte do cliente vive aqui, nunca só no front (ESPECIFICACAO §2). */
+    private function visiveis(User $usuario): Builder
+    {
+        return Empresa::query()
+            ->where('empresas.conta_id', $usuario->conta_id)
+            ->when(!$usuario->ehDoEscritorio(), fn (Builder $q) => $q->whereHas('usuarios', fn (Builder $u) => $u->whereKey($usuario->id)));
+    }
+}

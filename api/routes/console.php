@@ -5,3 +5,6 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 // Guarda legal dos registros de acesso (config/legal.php).
 Schedule::command('acessos:limpar')->dailyAt('04:00');
+// Certificado A1 (ESPECIFICACAO §8): avisos de vencimento e limpeza dos trocados.
+Schedule::command('certificados:avisar-vencimento')->dailyAt('08:00');
+Schedule::command('certificados:apagar-substituidos')->dailyAt('04:20');
