@@ -56,16 +56,27 @@ export async function entrar(page: Page, email: string, segredo?: string) {
   expect(resposta.status(), `login de ${email}: ${(await resposta.text()).slice(0, 200)}`).toBe(200);
 
   if (segredo) {
-    await page.getByLabel("Código").fill(await proximoCodigo(segredo));
-    const [confirmacao] = await Promise.all([
-      page.waitForResponse((r) => r.url().endsWith("/api/login/duas-etapas")),
-      page.getByRole("button", { name: "Confirmar" }).click(),
-    ]);
+    let confirmacao = await confirmarCodigo(page, await proximoCodigo(segredo));
+    // Relógio do contêiner alguns segundos fora do Mac pode tirar o código da janela:
+    // espera o próximo passo de 30 s e tenta uma vez mais.
+    if (confirmacao.status() === 422) {
+      ultimoPasso = Math.max(ultimoPasso, passoAtual());
+      confirmacao = await confirmarCodigo(page, await proximoCodigo(segredo));
+    }
     expect(confirmacao.status(), `código de ${email}: ${(await confirmacao.text()).slice(0, 200)}`).toBe(200);
   }
 
   // Só segue depois de sair da tela de login (navegar antes cortaria a entrada no meio).
   await expect(page).not.toHaveURL(/\/login/);
+}
+
+async function confirmarCodigo(page: Page, codigo: string) {
+  await page.getByLabel("Código").fill(codigo);
+  const [resposta] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/login/duas-etapas")),
+    page.getByRole("button", { name: "Confirmar" }).click(),
+  ]);
+  return resposta;
 }
 
 export async function sair(page: Page) {

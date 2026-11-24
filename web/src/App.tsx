@@ -9,6 +9,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { queryClient } from "@/config/queryClient";
 import { routes } from "@/config/routes";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { EmpresaAtualProvider } from "@/contexts/EmpresaAtualContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 
 function Rotas() {
@@ -22,6 +23,7 @@ export default function App() {
         <TooltipProvider>
           <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <AuthProvider>
+              <EmpresaAtualProvider>
               <ErrorBoundary>
                 <Suspense
                   fallback={
@@ -33,6 +35,7 @@ export default function App() {
                   <Rotas />
                 </Suspense>
               </ErrorBoundary>
+              </EmpresaAtualProvider>
             </AuthProvider>
           </BrowserRouter>
           <Toaster />

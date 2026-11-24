@@ -7,9 +7,9 @@ import { AbaCertificado } from "@/components/empresas/AbaCertificado";
 import { AbaClientes } from "@/components/empresas/AbaClientes";
 import { AbaTextos } from "@/components/empresas/AbaTextos";
 import { EmpresaForm } from "@/components/empresas/EmpresaForm";
-import { SituacaoEmpresa } from "@/components/empresas/SituacaoEmpresa";
+import { RequisitosEmpresa } from "@/components/empresas/RequisitosEmpresa";
+import { Carimbo } from "@/components/shared/Carimbo";
 import { MainLayout } from "@/components/layout/MainLayout";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { EstadoErro } from "@/components/shared/EstadoErro";
 import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
@@ -85,34 +85,59 @@ export default function EmpresaDetalhe() {
 
   return (
     <MainLayout>
-      <PageHeader
-        title={e.nomeExibicao}
-        subtitle={`${formatarCnpj(e.cnpj)}${e.nomeFantasia ? ` · ${e.razaoSocial}` : ""}`}
-        actions={
-          <>
-            <SituacaoEmpresa empresa={e} />
+      {/* Ficha da empresa: identificação à esquerda, o carimbo do estado à direita. */}
+      <section className="mb-8 rounded-2xl border bg-card p-6 shadow-folha lg:p-8">
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <p className="rotulo-secao">Empresa · {e.regime === "simples_me_epp" ? "Simples Nacional" : e.regime}</p>
+            <h1 className="mt-2 font-titulo text-[28px] font-bold leading-[1.1] tracking-[-0.03em] lg:text-[34px]">{e.nomeExibicao}</h1>
+            <p className="mt-2 text-[14px] text-muted-foreground">
+              <span className="ident">{formatarCnpj(e.cnpj)}</span>
+              {e.nomeFantasia && <> · {e.razaoSocial}</>}
+              {e.municipioNome && (
+                <>
+                  {" "}
+                  · {e.municipioNome}
+                  {e.uf ? `/${e.uf}` : ""}
+                </>
+              )}
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-col items-start gap-3 sm:items-end">
+            {!e.ativa ? (
+              <Carimbo texto="Desativada" tinta="ambar" giro={-5} />
+            ) : e.podeEmitir ? (
+              <Carimbo texto="Pronta para emitir" tinta="verde" giro={-6} animado />
+            ) : (
+              <Carimbo texto="Em configuração" tinta="ambar" giro={-6} detalhe={`falta ${e.pendencias.length}`} />
+            )}
             {gerencia && (
-              <Button variant="outline" size="sm" onClick={() => ativa.mutate(!e.ativa)} disabled={ativa.isPending}>
-                {e.ativa ? "Desativar" : "Reativar"}
+              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => ativa.mutate(!e.ativa)} disabled={ativa.isPending}>
+                {e.ativa ? "Desativar empresa" : "Reativar empresa"}
               </Button>
             )}
-          </>
-        }
-      />
+          </div>
+        </div>
 
-      {e.pendencias.length > 0 && (
-        <section aria-label="Pendências para emitir" className="mb-6 rounded-xl border border-warning/30 bg-warning/5 p-4">
-          <p className="flex items-center gap-2 text-[14px] font-semibold">
-            <AlertTriangle className="h-4 w-4 text-warning-texto" aria-hidden="true" />
-            Falta pouco para esta empresa emitir notas
-          </p>
-          <ul className="mt-2 list-disc space-y-0.5 pl-6 text-[14px] text-muted-foreground">
-            {e.pendencias.map((p) => (
-              <li key={p.codigo}>{p.mensagem}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+        <div className="mt-7">
+          <p className="rotulo-secao mb-3">Requisitos para emitir</p>
+          <RequisitosEmpresa empresa={e} />
+        </div>
+
+        {e.pendencias.length > 0 && (
+          <section aria-label="Pendências para emitir" className="mt-5 rounded-xl border border-warning/30 bg-warning/[0.06] p-4">
+            <p className="flex items-center gap-2 text-[14px] font-semibold">
+              <AlertTriangle className="h-4 w-4 text-warning-texto" aria-hidden="true" />
+              O que falta
+            </p>
+            <ul className="mt-2 list-disc space-y-0.5 pl-6 text-[14px] text-muted-foreground">
+              {e.pendencias.map((p) => (
+                <li key={p.codigo}>{p.mensagem}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </section>
 
       <Tabs value={aba} onValueChange={(v) => setParams({ aba: v }, { replace: true })}>
         <TabsList className="mb-5 flex h-auto flex-wrap justify-start">

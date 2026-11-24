@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\Storage;
  * Deixa a conta de demonstração no estado que a suíte e2e espera, antes e
  * depois de rodar. Só em ambiente local e só em contas `demo`:
  * - apaga usuários convidados pela suíte (e-mail `@e2e.invalid`), empresas que ela
- *   cadastrou (razão social "E2E ...") e os certificados enviados à conta demo;
+ *   cadastrou (razão social "E2E ...") e o certificado da empresa fictícia do seed.
+ *   Empresas cadastradas à mão na conta demo ficam intactas;
  * - `dono@demo.local` fica com duas etapas ativas e a chave fixa abaixo
  *   (a mesma de `web/e2e/helpers.ts`), para a suíte gerar o código;
  * - `equipe@demo.local` fica sem duas etapas, para a suíte ativar pela tela.
@@ -25,6 +26,9 @@ class PrepararE2eCommand extends Command
 {
     /** Chave pública de propósito: vale só para a conta demo local. */
     public const string SEGREDO_TOTP_DEMO = 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU';
+
+    /** Empresa fictícia do DemoSeeder, a única cujo certificado a suíte troca. */
+    private const string CNPJ_EMPRESA_DEMO = '11222333000181';
 
     protected $signature = 'e2e:preparar';
 
@@ -43,8 +47,15 @@ class PrepararE2eCommand extends Command
 
             $daDemo()->where('email', 'like', '%@e2e.invalid')->forceDelete();
 
+            // Só o que a própria suíte cria ou usa: a empresa fictícia do seed e as empresas "E2E".
+            // Nunca uma empresa cadastrada à mão na conta demo (ela pode ter certificado real).
             $contasDemo = DB::table('contas')->where('demo', true)->pluck('id');
-            Certificado::query()->withoutGlobalScopes()->whereIn('conta_id', $contasDemo)->get()
+            $empresasDaSuite = Empresa::query()->withoutGlobalScopes()
+                ->whereIn('conta_id', $contasDemo)
+                ->where(fn ($q) => $q->where('cnpj', self::CNPJ_EMPRESA_DEMO)->orWhere('razao_social', 'like', 'E2E %'))
+                ->pluck('id');
+
+            Certificado::query()->withoutGlobalScopes()->whereIn('empresa_id', $empresasDaSuite)->get()
                 ->each(function (Certificado $c): void {
                     Storage::disk(MidiaService::disco())->delete($c->arquivo_caminho);
                     $c->delete();

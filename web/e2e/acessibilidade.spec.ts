@@ -39,7 +39,7 @@ test("telas principais sem violações de acessibilidade (tema claro e escuro)",
   for (const tema of ["light", "dark"] as const) {
     await page.evaluate((t) => localStorage.setItem("contabil-tema", t), tema);
 
-    await visitar(page, "/", /Boa (tarde|noite)|Bom dia/);
+    await visitar(page, "/", "Resumo do escritório");
     await semViolacoes(page, `painel (${tema})`);
     await visitar(page, "/empresas", "Empresas");
     await semViolacoes(page, `empresas (${tema})`);

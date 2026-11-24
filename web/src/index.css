@@ -3,126 +3,128 @@
 @tailwind utilities;
 
 /*
- * Identidade provisória. Cores em HSL (shadcn).
- * Neutro (zinco) com azul provisório de destaque, até o produto ter identidade própria.
- * Tela #EBEBED (fora da moldura) · Moldura #F5F5F6 · Cartão #FFFFFF · Tinta #18181B
- * Azul 226 71% 40% (botões e texto, contraste alto com branco) · Azul vivo #3B82F6 (só preenchimento)
- * Esmeralda #0E9F6E · Âmbar #D97706 · Vermelho #D32222
+ * Identidade "carimbo" (provisória até o produto ter nome). Cores em HSL (shadcn).
+ * O mundo do produto é o documento fiscal: papel, tinta e o carimbo que autoriza.
+ *
+ * Papel   #F3F4F7  fundo frio, nunca creme
+ * Folha   #FFFFFF  cartões
+ * Tinta   #121A2F  texto e superfícies escuras
+ * Ultramar #3226D9 a tinta do carimbo: ações, item ativo, carimbos (7,9:1 com branco)
+ * Verde   #0B7A55  autorizada, pronta para emitir
+ * Âmbar   #B4530A  pendência, vencendo
+ *
+ * Títulos: Schibsted Grotesk. Texto: Instrument Sans. Identificadores (CNPJ, códigos,
+ * chave de acesso): IBM Plex Mono, como num documento fiscal.
  */
 @layer base {
   :root {
-    /* Fundo fora da moldura (só aparece no desktop). */
-    --background: 240 5% 92.5%;
-    /* A moldura do app: menu lateral e área das páginas. */
-    --shell: 240 5% 96.5%;
-    --foreground: 240 6% 10%;
+    --background: 228 20% 96%;
+    --shell: 228 20% 96%;
+    --foreground: 224 45% 13%;
 
     --card: 0 0% 100%;
-    --card-foreground: 240 6% 10%;
+    --card-foreground: 224 45% 13%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 240 6% 10%;
+    --popover-foreground: 224 45% 13%;
 
-    --primary: 226 71% 40%;
+    --primary: 244 70% 50%;
     --primary-foreground: 0 0% 100%;
 
-    /* Azul vivo: só preenchimento (gráficos, barras); texto usa --primary. */
-    --destaque: 217 91% 60%;
-    --profundo: 240 6% 10%;
-    /* Série única de gráfico: azul vivo. */
-    --grafico: 217 91% 60%;
+    /* Ultramar só para preenchimento de detalhe (barras, marcas). */
+    --destaque: 244 85% 62%;
+    --profundo: 224 45% 13%;
+    --grafico: 244 85% 62%;
 
-    --secondary: 240 5% 94%;
-    --secondary-foreground: 240 6% 10%;
+    --secondary: 244 60% 96%;
+    --secondary-foreground: 244 70% 38%;
 
-    --muted: 240 5% 95%;
-    --muted-foreground: 240 4% 42%;
-    --muted-foreground-strong: 240 5% 30%;
+    --muted: 228 20% 94%;
+    --muted-foreground: 225 14% 40%;
+    --muted-foreground-strong: 225 18% 28%;
 
-    --accent: 240 5% 93%;
-    --accent-foreground: 240 6% 10%;
+    --accent: 228 22% 93%;
+    --accent-foreground: 224 45% 13%;
 
-    --destructive: 0 72% 48%;
+    --destructive: 0 72% 46%;
     --destructive-foreground: 0 0% 100%;
 
-    --success: 160 84% 30%;
+    --success: 160 70% 36%;
     --success-foreground: 0 0% 100%;
-    --success-texto: 160 84% 24%;
+    --success-texto: 160 83% 26%;
 
-    --warning: 32 95% 40%;
+    --warning: 30 92% 44%;
     --warning-foreground: 0 0% 100%;
-    --warning-texto: 32 95% 28%;
+    --warning-texto: 26 90% 33%;
 
-    --border: 240 6% 89%;
-    --input: 240 5% 84%;
-    --ring: 226 71% 48%;
+    --border: 226 22% 89%;
+    --input: 226 20% 82%;
+    --ring: 244 70% 55%;
 
-    --radius: 0.625rem;
+    --radius: 0.75rem;
 
-    --sidebar-background: 240 5% 96.5%;
-    --sidebar-foreground: 240 4% 36%;
-    --sidebar-primary: 226 71% 40%;
+    --sidebar-background: 228 20% 96%;
+    --sidebar-foreground: 225 14% 36%;
+    --sidebar-primary: 244 70% 50%;
     --sidebar-primary-foreground: 0 0% 100%;
-    /* Item ativo: "cartão" branco sobre a moldura. */
     --sidebar-accent: 0 0% 100%;
-    --sidebar-accent-foreground: 240 6% 10%;
-    --sidebar-border: 240 6% 89%;
-    --sidebar-ring: 226 71% 48%;
+    --sidebar-accent-foreground: 224 45% 13%;
+    --sidebar-border: 226 22% 89%;
+    --sidebar-ring: 244 70% 55%;
   }
 
   .dark {
-    --background: 240 6% 4%;
-    --shell: 240 6% 7%;
-    --foreground: 240 5% 93%;
+    --background: 228 35% 7%;
+    --shell: 228 35% 7%;
+    --foreground: 226 30% 93%;
 
-    --card: 240 5% 10%;
-    --card-foreground: 240 5% 93%;
+    --card: 228 30% 11%;
+    --card-foreground: 226 30% 93%;
 
-    --popover: 240 5% 11%;
-    --popover-foreground: 240 5% 93%;
+    --popover: 228 30% 12%;
+    --popover-foreground: 226 30% 93%;
 
-    /* Mais claro no escuro, com texto escuro por cima (7:1). */
-    --primary: 213 94% 68%;
-    --primary-foreground: 240 6% 7%;
+    /* Mais claro no escuro, com texto escuro por cima. */
+    --primary: 244 100% 80%;
+    --primary-foreground: 228 35% 8%;
 
-    --destaque: 213 94% 68%;
-    --profundo: 240 5% 93%;
-    --grafico: 213 94% 68%;
+    --destaque: 244 100% 78%;
+    --profundo: 226 30% 93%;
+    --grafico: 244 100% 78%;
 
-    --secondary: 240 5% 15%;
-    --secondary-foreground: 240 5% 90%;
+    --secondary: 244 35% 18%;
+    --secondary-foreground: 244 100% 88%;
 
-    --muted: 240 5% 13%;
-    --muted-foreground: 240 5% 63%;
-    --muted-foreground-strong: 240 5% 75%;
+    --muted: 228 28% 14%;
+    --muted-foreground: 226 15% 66%;
+    --muted-foreground-strong: 226 20% 78%;
 
-    --accent: 240 5% 15%;
-    --accent-foreground: 240 5% 93%;
+    --accent: 228 28% 16%;
+    --accent-foreground: 226 30% 93%;
 
-    /* Mais claro para o texto vermelho passar 4,5:1 no fundo escuro; por isso o texto sobre ele é escuro. */
-    --destructive: 0 84% 64%;
-    --destructive-foreground: 240 6% 7%;
+    --destructive: 0 84% 66%;
+    --destructive-foreground: 228 35% 8%;
 
-    --success: 160 60% 45%;
-    --success-foreground: 240 6% 7%;
-    --success-texto: 160 60% 50%;
+    --success: 160 55% 45%;
+    --success-foreground: 228 35% 8%;
+    --success-texto: 160 60% 58%;
 
-    --warning: 35 90% 55%;
-    --warning-foreground: 240 6% 7%;
-    --warning-texto: 35 90% 60%;
+    --warning: 32 90% 55%;
+    --warning-foreground: 228 35% 8%;
+    --warning-texto: 34 92% 64%;
 
-    --border: 240 5% 17%;
-    --input: 240 5% 23%;
-    --ring: 213 94% 68%;
+    --border: 228 25% 18%;
+    --input: 228 22% 26%;
+    --ring: 244 100% 80%;
 
-    --sidebar-background: 240 6% 7%;
-    --sidebar-foreground: 240 5% 63%;
-    --sidebar-primary: 213 94% 68%;
-    --sidebar-primary-foreground: 240 6% 7%;
-    --sidebar-accent: 240 5% 12%;
-    --sidebar-accent-foreground: 240 5% 93%;
-    --sidebar-border: 240 5% 15%;
-    --sidebar-ring: 213 94% 68%;
+    --sidebar-background: 228 35% 7%;
+    --sidebar-foreground: 226 15% 66%;
+    --sidebar-primary: 244 100% 80%;
+    --sidebar-primary-foreground: 228 35% 8%;
+    --sidebar-accent: 228 30% 13%;
+    --sidebar-accent-foreground: 226 30% 93%;
+    --sidebar-border: 228 25% 16%;
+    --sidebar-ring: 244 100% 80%;
   }
 }
 
@@ -136,16 +138,16 @@
   }
 
   body {
-    @apply bg-background text-foreground antialiased;
-    font-family: "Inter Variable", "Inter", system-ui, sans-serif;
-    font-feature-settings: "cv11", "ss01";
+    @apply bg-background font-sans text-foreground antialiased;
+    font-size: 15px;
   }
 
   h1,
   h2,
   h3,
   h4 {
-    letter-spacing: -0.015em;
+    @apply font-titulo;
+    letter-spacing: -0.02em;
   }
 
   :focus-visible {
@@ -154,12 +156,21 @@
 }
 
 @layer utilities {
-  .font-titulo {
-    letter-spacing: -0.015em;
-  }
-
   .num {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Identificadores: CNPJ, códigos fiscais, chave de acesso. */
+  .ident {
+    @apply font-mono;
+    font-size: 0.92em;
+    letter-spacing: 0.01em;
+  }
+
+  /* Rótulo de seção (eyebrow): diz de que bloco se trata, não enfeita. */
+  .rotulo-secao {
+    @apply font-mono text-[11px] font-medium uppercase text-muted-foreground;
+    letter-spacing: 0.08em;
   }
 
   .rolagem-fina {
@@ -176,8 +187,22 @@
     animation: surgir 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   }
 
+  /* O carimbo desce, bate e assenta: o único movimento com peso no produto. */
+  @keyframes carimbar {
+    0% { opacity: 0; transform: rotate(var(--giro, -7deg)) scale(1.9); }
+    55% { opacity: 1; transform: rotate(var(--giro, -7deg)) scale(0.94); }
+    75% { transform: rotate(var(--giro, -7deg)) scale(1.03); }
+    100% { opacity: 1; transform: rotate(var(--giro, -7deg)) scale(1); }
+  }
+
+  .animate-carimbar {
+    animation: carimbar 620ms cubic-bezier(0.3, 0.7, 0.3, 1) both;
+    animation-delay: var(--atraso, 0ms);
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    .animate-surgir {
+    .animate-surgir,
+    .animate-carimbar {
       animation: none;
     }
   }

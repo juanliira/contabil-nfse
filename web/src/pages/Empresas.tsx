@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Plus, Search } from "lucide-react";
 
 import { EmpresaForm } from "@/components/empresas/EmpresaForm";
+import { RequisitosEmpresa } from "@/components/empresas/RequisitosEmpresa";
 import { SituacaoEmpresa } from "@/components/empresas/SituacaoEmpresa";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -14,6 +15,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Loading } from "@/components/ui/loading";
 import { useAuth } from "@/contexts/AuthContext";
+import { useEmpresaAtual } from "@/contexts/EmpresaAtualContext";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useToast } from "@/hooks/use-toast";
 import { useErroApi } from "@/hooks/useErroApi";
@@ -30,8 +32,15 @@ export default function Empresas() {
   const { conta, usuario } = useAuth();
   const contaId = conta?.externalId ?? "";
   const { can } = usePermissao();
+  const [params, setParams] = useSearchParams();
   const [busca, setBusca] = useState("");
-  const [nova, setNova] = useState(false);
+  // `?nova=1`: o atalho "Nova empresa" do painel abre o cadastro direto.
+  const [nova, setNovaEstado] = useState(params.get("nova") === "1");
+  const setNova = (aberto: boolean) => {
+    setNovaEstado(aberto);
+    if (!aberto && params.has("nova")) setParams({}, { replace: true });
+  };
+  const { empresaAtual } = useEmpresaAtual();
   const buscaAtrasada = useDebounce(busca.trim(), 300);
   const ehCliente = usuario?.tipo === "cliente";
 
@@ -42,8 +51,9 @@ export default function Empresas() {
     enabled: contaId !== "",
   });
 
-  if (ehCliente && lista.data?.payload.length === 1 && !buscaAtrasada) {
-    return <Navigate to={`/empresas/${lista.data.payload[0].id}`} replace />;
+  // "Minha empresa": o cliente vai direto para a empresa em foco (trocada pelo seletor do topo).
+  if (ehCliente && empresaAtual) {
+    return <Navigate to={`/empresas/${empresaAtual.id}`} replace />;
   }
 
   return (
@@ -76,20 +86,24 @@ export default function Empresas() {
         />
       )}
       {lista.data && lista.data.payload.length > 0 && (
-        <ul className="grid gap-3 md:grid-cols-2" aria-label="Empresas">
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Empresas">
           {lista.data.payload.map((e) => (
             <li key={e.id}>
               <Link
                 to={`/empresas/${e.id}`}
-                className="flex h-full flex-col gap-2 rounded-xl border bg-card p-4 shadow-suave transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group flex h-full flex-col rounded-2xl border bg-card p-5 shadow-folha transition-[border-color,transform] hover:-translate-y-0.5 hover:border-primary/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:hover:translate-y-0"
               >
-                <span className="font-semibold text-foreground">{e.nomeExibicao}</span>
-                <span className="num text-[13px] text-muted-foreground">
-                  {formatarCnpj(e.cnpj)}
-                  {e.municipioNome && ` · ${e.municipioNome}${e.uf ? `/${e.uf}` : ""}`}
-                </span>
-                <span>
+                <span className="font-titulo text-[18px] font-bold leading-tight tracking-tight text-foreground">{e.nomeExibicao}</span>
+                <span className="ident mt-1 text-muted-foreground">{formatarCnpj(e.cnpj)}</span>
+                {e.municipioNome && (
+                  <span className="mt-0.5 text-[13px] text-muted-foreground">
+                    {e.municipioNome}
+                    {e.uf ? `/${e.uf}` : ""}
+                  </span>
+                )}
+                <span className="mt-5 flex items-center justify-between gap-3 border-t border-dashed pt-4">
                   <SituacaoEmpresa empresa={e} />
+                  <RequisitosEmpresa empresa={e} compacto />
                 </span>
               </Link>
             </li>

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { FileText, LogOut, ShieldCheck } from "lucide-react";
+import { FileText, LogOut, Moon, ShieldCheck, Sun } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -14,6 +14,7 @@ import { useVisiveis } from "@/components/layout/useVisiveis";
 import { NAVEGACAO } from "@/components/layout/navegacao";
 import { rotuloPapel } from "@/constants/papeis";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/hooks/use-theme";
 import { usePermissao } from "@/hooks/usePermissao";
 
 interface MenuContaProps {
@@ -28,6 +29,7 @@ interface MenuContaProps {
 export function MenuConta({ children, lado = "bottom", alinhamento = "end", comTelas = false }: MenuContaProps) {
   const { usuario, logout } = useAuth();
   const { papel } = usePermissao();
+  const { theme, toggleTheme } = useTheme();
   const telasExtras = useVisiveis(NAVEGACAO.slice(1).flatMap((g) => g.itens));
 
   return (
@@ -53,6 +55,11 @@ export function MenuConta({ children, lado = "bottom", alinhamento = "end", comT
             <DropdownMenuSeparator />
           </>
         )}
+        {/* No celular o botão de tema sai do topo (falta espaço) e fica aqui. */}
+        <DropdownMenuItem onSelect={toggleTheme} className="sm:hidden">
+          {theme === "dark" ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
+          {theme === "dark" ? "Usar tema claro" : "Usar tema escuro"}
+        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link to="/termos" target="_blank">
             <FileText className="mr-2 h-4 w-4" />

@@ -6,7 +6,9 @@ test("cliente entra só com a senha, vê o painel e sai @celular", async ({ page
   await entrar(page, "cliente@demo.local");
 
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Cliente");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Resumo da empresa");
+  await expect(page.getByText(/(Bom dia|Boa tarde|Boa noite), Cliente/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Para fazer agora" })).toBeVisible();
   await expect(page.getByTitle(/Dados fictícios para demonstração/)).toBeVisible();
 
   await sair(page);
@@ -29,7 +31,7 @@ test("dono com duas etapas precisa do código para entrar", async ({ page }) => 
 
   await entrar(page, "dono@demo.local", SEGREDO_DONO_DEMO);
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("link", { name: "Auditoria" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Navegação principal" }).getByRole("link", { name: "Auditoria" })).toBeVisible();
 });
 
 test("equipe sem duas etapas é levada à Segurança e ativa pelo QR code", async ({ page }) => {
