@@ -17,6 +17,7 @@ enum AcaoAuditoriaEnum: string
     case CODIGOS_RECUPERACAO_GERADOS = 'codigos_recuperacao_gerados';
     case CERTIFICADO_SENHA_REVELADA = 'certificado_senha_revelada';
     case CERTIFICADO_BAIXADO = 'certificado_baixado';
+    case CERTIFICADO_USADO = 'certificado_usado';
 
     public function rotulo(): string
     {
@@ -31,6 +32,7 @@ enum AcaoAuditoriaEnum: string
             self::CODIGOS_RECUPERACAO_GERADOS => 'Gerou novos códigos de recuperação',
             self::CERTIFICADO_SENHA_REVELADA => 'Viu a senha do certificado',
             self::CERTIFICADO_BAIXADO => 'Baixou o certificado',
+            self::CERTIFICADO_USADO => 'Usou o certificado para assinar',
         };
     }
 }

@@ -32,6 +32,14 @@ interface EmpresaRepositoryInterface
     /** @param  array<string, mixed>  $dados */
     public function atualizar(Empresa $empresa, array $dados): Empresa;
 
+    /**
+     * Trava a linha da empresa, devolve a série e o próximo número da DPS e avança
+     * o contador (RN2). Chamar dentro de transação: a trava vale até o commit.
+     *
+     * @return array{serie: string, numero: int}
+     */
+    public function reservarNumeroDps(Empresa $empresa): array;
+
     /** @param  list<int>  $usuarioIds */
     public function sincronizarClientes(Empresa $empresa, array $usuarioIds): void;
 }

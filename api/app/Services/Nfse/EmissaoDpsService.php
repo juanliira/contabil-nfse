@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Nfse;
+
+use App\Exceptions\Nfse\DpsInvalidaException;
+use App\Integrations\Assinatura\AssinadorXmlInterface;
+use App\Integrations\Nfse\EmissorNfseInterface;
+use App\Integrations\Nfse\ResultadoEmissao;
+use App\Integrations\Nfse\SituacaoConsultaDpsEnum;
+use App\Integrations\Nfse\SituacaoEmissaoEnum;
+use App\Models\Empresa;
+use App\Services\Certificado\Contracts\CertificadoServiceInterface;
+use App\Services\Nfse\Dps\DadosDps;
+use App\Services\Nfse\Dps\MontadorDps;
+use App\Services\Nfse\Dps\ValidadorXsd;
+
+/**
+ * Do dado da nota à resposta da Sefin, sem banco de notas ainda (Etapa 4):
+ * montar, validar no XSD, assinar, validar de novo e enviar.
+ */
+final readonly class EmissaoDpsService
+{
+    public function __construct(
+        private CertificadoServiceInterface $certificados,
+        private AssinadorXmlInterface $assinador,
+        private EmissorNfseInterface $emissor,
+    ) {}
+
+    /**
+     * @throws DpsInvalidaException
+     */
+    public function assinar(Empresa $empresa, DadosDps $dados): DpsAssinada
+    {
+        $validador = ValidadorXsd::paraAmbiente($dados->ambiente);
+        ['id' => $id, 'xml' => $xml] = MontadorDps::paraAmbiente($dados->ambiente)->montar($dados);
+        $validador->validarDps($xml);
+
+        $credencial = $this->certificados->credencialParaAssinar($empresa);
+        $assinado = $this->assinador->assinar($xml, 'infDPS', $credencial);
+        // De novo com a assinatura: o XSD também confere a estrutura do Signature.
+        $validador->validarDps($assinado);
+
+        return new DpsAssinada($id, $assinado, $dados->ambiente, $credencial);
+    }
+
+    /**
+     * Envia. Se a Sefin disser que o número já gerou nota (E0014), consulta a DPS:
+     * sendo nossa, a nota é recuperada como autorizada em vez de virar erro.
+     * Incerta volta como está: quem chama consulta antes de reenviar (RN4).
+     */
+    public function enviar(DpsAssinada $dps): ResultadoEmissao
+    {
+        $resultado = $this->emissor->emitir($dps->xml, $dps->id, $dps->ambiente, $dps->credencial);
+
+        return $resultado->situacao === SituacaoEmissaoEnum::DUPLICADA
+            ? $this->recuperar($dps) ?? $resultado
+            : $resultado;
+    }
+
+    /** RN4: o que a Sefin sabe desta DPS, para decidir uma nota incerta. */
+    public function reconciliar(DpsAssinada $dps): ?ResultadoEmissao
+    {
+        return $this->recuperar($dps);
+    }
+
+    private function recuperar(DpsAssinada $dps): ?ResultadoEmissao
+    {
+        $consulta = $this->emissor->consultarDps($dps->id, $dps->ambiente, $dps->credencial);
+
+        if ($consulta->situacao !== SituacaoConsultaDpsEnum::GEROU_NFSE || $consulta->chaveAcesso === null) {
+            return null;
+        }
+
+        $nota = $this->emissor->consultarNfse($consulta->chaveAcesso, $dps->ambiente, $dps->credencial);
+
+        // Sem o XML, ao menos a chave: a nota existe e não pode ser reenviada.
+        return $nota->autorizada()
+            ? new ResultadoEmissao(SituacaoEmissaoEnum::AUTORIZADA, $dps->id, $consulta->chaveAcesso, $nota->xmlNfse)
+            : new ResultadoEmissao(SituacaoEmissaoEnum::AUTORIZADA, $dps->id, $consulta->chaveAcesso);
+    }
+}

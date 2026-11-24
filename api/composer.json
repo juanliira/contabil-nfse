@@ -16,6 +16,7 @@
         "league/flysystem-aws-s3-v3": "^3.35",
         "owen-it/laravel-auditing": "^14.0",
         "pragmarx/google2fa": "^9.1",
+        "robrichards/xmlseclibs": "^4.0",
         "spatie/laravel-data": "^4.23",
         "spatie/laravel-permission": "^8.5"
     },

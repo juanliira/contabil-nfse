@@ -1,0 +1,47 @@
+<?php
+
+/*
+| Integração com a Sefin Nacional (ESPECIFICACAO §9). Valores conferidos no manual
+| de contribuintes v1.2 e no Anexo I v1.01 de produção restrita (24/11/2026).
+*/
+return [
+    // Adaptador do EmissorNfseInterface: `sefin` (real) ou `falso` (sem rede: testes e demonstração).
+    'emissor' => env('NFSE_EMISSOR', 'sefin'),
+
+    'ambientes' => [
+        'producao_restrita' => [
+            'url' => env('NFSE_URL_PRODUCAO_RESTRITA', 'https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional'),
+            // tpAmb da DPS: 2 = homologação (produção restrita).
+            'tp_amb' => '2',
+            // Produção restrita já roda o leiaute com a Reforma Tributária: tem finNFSe e
+            // o cNBS vem antes da descrição (a ordem do XSD é exigida).
+            'leiaute' => 'v1.01-rtc',
+            'xsd' => resource_path('nfse/xsd/producao-restrita-v1.01-20261020'),
+        ],
+        'producao' => [
+            'url' => env('NFSE_URL_PRODUCAO', 'https://sefin.nfse.gov.br/SefinNacional'),
+            'tp_amb' => '1',
+            'leiaute' => 'v1.01',
+            'xsd' => resource_path('nfse/xsd/producao-v1.01-20260209'),
+        ],
+    ],
+
+    // Versão do leiaute (atributo `versao` da DPS).
+    'versao_leiaute' => '1.01',
+
+    // verAplic: identifica o sistema que gerou a DPS (até 20 caracteres).
+    'versao_aplicativo' => env('NFSE_VERSAO_APLICATIVO', 'contabil-0.3'),
+
+    'assinatura' => [
+        // A14: os manuais publicados não fixam o algoritmo. Confirmar no primeiro envio real;
+        // se a Sefin devolver E0714, trocar aqui (`sha256` ou `sha1`).
+        'algoritmo' => env('NFSE_ASSINATURA_ALGORITMO', 'sha256'),
+    ],
+
+    // A emissão é síncrona; acima disso a nota fica `incerta` e é consultada pela DPS (RN4).
+    'tempo_limite_segundos' => (int) env('NFSE_TEMPO_LIMITE', 30),
+    'tempo_conexao_segundos' => (int) env('NFSE_TEMPO_CONEXAO', 10),
+
+    // Folga contra relógio adiantado: dhEmi depois do processamento na Sefin é rejeitada (E0008).
+    'folga_dh_emissao_segundos' => 60,
+];

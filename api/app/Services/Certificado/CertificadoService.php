@@ -104,6 +104,29 @@ readonly class CertificadoService implements CertificadoServiceInterface
         return ['conteudo' => $conteudo, 'nomeArquivo' => "certificado-{$empresa->cnpj}.pfx"];
     }
 
+    public function credencialParaAssinar(Empresa $empresa): CredencialCertificado
+    {
+        $certificado = $this->exigirAtivo($empresa);
+
+        if ($certificado->valido_ate->isPast()) {
+            throw new CertificadoInvalidoException('O certificado está vencido. Envie o certificado novo para voltar a emitir.');
+        }
+
+        $cifra = CifraEnvelope::daConfig();
+        $conteudo = $cifra->decifrar($certificado->chave_dados_cifrada, (string) Storage::disk(MidiaService::disco())->get($certificado->arquivo_caminho));
+        $senha = $cifra->decifrar($certificado->chave_dados_cifrada, $certificado->senha_cifrada);
+        $credencial = $this->leitor->abrirParaAssinar($conteudo, $senha);
+        unset($conteudo, $senha);
+
+        if ($credencial->cnpj !== $empresa->cnpj) {
+            throw new CertificadoInvalidoException('O certificado guardado não é desta empresa: o CNPJ do titular é diferente.');
+        }
+
+        EventoAuditoria::registrar($certificado, AcaoAuditoriaEnum::CERTIFICADO_USADO);
+
+        return $credencial;
+    }
+
     public function avisarVencimentos(): int
     {
         $marcos = (array) config('certificado.avisos_dias', [30, 15, 7, 0]);

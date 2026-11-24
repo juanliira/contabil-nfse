@@ -58,6 +58,29 @@ final class LeitorCertificado
     }
 
     /**
+     * Abre o .pfx e devolve certificado e chave em PEM, só em memória.
+     *
+     * @throws CertificadoInvalidoException
+     */
+    public function abrirParaAssinar(#[\SensitiveParameter] string $conteudo, #[\SensitiveParameter] string $senha): CredencialCertificado
+    {
+        $dados = $this->ler($conteudo, $senha);
+        $partes = [];
+        openssl_pkcs12_read($conteudo, $partes, $senha);
+        $chave = '';
+        openssl_pkey_export($partes['pkey'], $chave);
+        $certificado = (string) $partes['cert'];
+        unset($partes);
+
+        return new CredencialCertificado(
+            certificadoPem: $certificado,
+            chavePrivadaPem: $chave,
+            cnpj: (string) $dados->cnpj,
+            validoAte: $dados->validoAte->toImmutable(),
+        );
+    }
+
+    /**
      * Traduz o erro do OpenSSL numa mensagem útil. Os códigos não carregam nada do
      * arquivo nem da senha; o motivo técnico vai para o log (nível info) para diagnóstico.
      */

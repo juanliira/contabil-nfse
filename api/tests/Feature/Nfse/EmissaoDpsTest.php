@@ -1,0 +1,237 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Nfse;
+
+use App\Enums\Empresa\AmbienteEmissaoEnum;
+use App\Enums\Permissao\PapelEnum;
+use App\Exceptions\Certificado\CertificadoInvalidoException;
+use App\Exceptions\Certificado\CertificadoNaoEncontradoException;
+use App\Integrations\Nfse\EmissorNfseFalso;
+use App\Integrations\Nfse\EmissorNfseInterface;
+use App\Integrations\Nfse\SituacaoEmissaoEnum;
+use App\Models\Atividade;
+use App\Models\Auditoria;
+use App\Models\Certificado;
+use App\Models\Empresa;
+use App\Models\User;
+use App\Services\Certificado\Contracts\CertificadoServiceInterface;
+use App\Services\Nfse\EmissaoDpsService;
+use App\Services\Nfse\NumeracaoDps;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\Concerns\CriaContas;
+use Tests\Concerns\CriaDps;
+use Tests\Concerns\CriaEmpresas;
+use Tests\TestCase;
+
+class EmissaoDpsTest extends TestCase
+{
+    use CriaContas, CriaDps, CriaEmpresas, RefreshDatabase;
+
+    private User $dono;
+
+    private Empresa $empresa;
+
+    private EmissorNfseFalso $emissor;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('s3');
+        $this->dono = $this->criarUsuario(PapelEnum::DONO);
+        $this->empresa = $this->criarEmpresa($this->dono, ['cnpj' => self::CNPJ_PRESTADOR]);
+        Atividade::query()->create([
+            'conta_id' => $this->empresa->conta_id, 'empresa_id' => $this->empresa->id,
+            'codigo_tributacao_nacional' => '010401', 'item_lista_servico' => '01.04', 'descricao' => 'Desenvolvimento', 'padrao' => true,
+        ]);
+        $this->emissor = $this->app->make(EmissorNfseInterface::class);
+    }
+
+    private function enviarCertificado(int $diasValidade = 365): void
+    {
+        app(CertificadoServiceInterface::class)->enviar($this->dono, $this->empresa, $this->arquivoPfx($this->gerarPfx(self::CNPJ_PRESTADOR, 'senha-a1', $diasValidade)), 'senha-a1');
+    }
+
+    private function servico(): EmissaoDpsService
+    {
+        return app(EmissaoDpsService::class);
+    }
+
+    #[Test]
+    public function nos_testes_o_emissor_e_o_falso(): void
+    {
+        $this->assertInstanceOf(EmissorNfseFalso::class, $this->emissor);
+    }
+
+    #[Test]
+    public function emite_com_o_certificado_guardado_e_audita_o_uso(): void
+    {
+        $this->enviarCertificado();
+
+        $dps = $this->servico()->assinar($this->empresa, $this->dadosDps());
+        $resultado = $this->servico()->enviar($dps);
+
+        $this->assertSame(SituacaoEmissaoEnum::AUTORIZADA, $resultado->situacao);
+        $this->assertNotNull($resultado->chaveAcesso);
+        $this->assertStringContainsString('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">', $this->emissor->enviadas[0]);
+
+        // Mesmo sem request (fila, comando), o uso do certificado fica no log de auditoria.
+        $uso = Auditoria::query()->withoutGlobalScopes()->where('event', 'certificado_usado')->sole();
+        $this->assertSame($this->empresa->conta_id, $uso->conta_id);
+        $this->assertStringNotContainsString('senha-a1', Auditoria::query()->withoutGlobalScopes()->get()->toJson());
+        $this->assertSame(0, Auditoria::query()->withoutGlobalScopes()->where('event', 'certificado_senha_revelada')->count());
+    }
+
+    #[Test]
+    public function rejeitada_volta_com_os_codigos(): void
+    {
+        $this->enviarCertificado();
+        $this->emissor->cenario = SituacaoEmissaoEnum::REJEITADA;
+
+        $resultado = $this->servico()->enviar($this->servico()->assinar($this->empresa, $this->dadosDps()));
+
+        $this->assertSame(SituacaoEmissaoEnum::REJEITADA, $resultado->situacao);
+        $this->assertSame(['E0166'], $resultado->codigosDeErro());
+    }
+
+    #[Test]
+    public function duplicada_de_uma_dps_nossa_e_recuperada_como_autorizada(): void
+    {
+        $this->enviarCertificado();
+        $dps = $this->servico()->assinar($this->empresa, $this->dadosDps());
+        $primeira = $this->servico()->enviar($dps);
+
+        $this->emissor->cenario = SituacaoEmissaoEnum::DUPLICADA;
+        $segunda = $this->servico()->enviar($dps);
+
+        $this->assertSame(SituacaoEmissaoEnum::AUTORIZADA, $segunda->situacao);
+        $this->assertSame($primeira->chaveAcesso, $segunda->chaveAcesso);
+        $this->assertNotNull($segunda->xmlNfse);
+    }
+
+    #[Test]
+    public function duplicada_sem_nota_nossa_continua_duplicada(): void
+    {
+        $this->enviarCertificado();
+        $this->emissor->cenario = SituacaoEmissaoEnum::DUPLICADA;
+
+        $resultado = $this->servico()->enviar($this->servico()->assinar($this->empresa, $this->dadosDps()));
+
+        $this->assertSame(SituacaoEmissaoEnum::DUPLICADA, $resultado->situacao);
+    }
+
+    #[Test]
+    public function incerta_e_decidida_pela_consulta_sem_reenviar(): void
+    {
+        $this->enviarCertificado();
+        $this->emissor->cenario = SituacaoEmissaoEnum::INCERTA;
+        $dps = $this->servico()->assinar($this->empresa, $this->dadosDps());
+
+        $resultado = $this->servico()->enviar($dps);
+        $this->assertSame(SituacaoEmissaoEnum::INCERTA, $resultado->situacao);
+
+        $reconciliada = $this->servico()->reconciliar($dps);
+
+        $this->assertSame(SituacaoEmissaoEnum::AUTORIZADA, $reconciliada?->situacao);
+        $this->assertCount(1, $this->emissor->enviadas);
+    }
+
+    #[Test]
+    public function sem_certificado_nao_assina(): void
+    {
+        $this->expectException(CertificadoNaoEncontradoException::class);
+
+        $this->servico()->assinar($this->empresa, $this->dadosDps());
+    }
+
+    #[Test]
+    public function certificado_vencido_nao_assina(): void
+    {
+        $this->enviarCertificado();
+        Certificado::query()->withoutGlobalScopes()->update(['valido_ate' => now()->subDay()]);
+
+        $this->expectException(CertificadoInvalidoException::class);
+
+        $this->servico()->assinar($this->empresa, $this->dadosDps());
+    }
+
+    #[Test]
+    public function numeracao_e_sequencial_por_empresa_e_nao_entra_na_auditoria(): void
+    {
+        $outra = $this->criarEmpresa($this->dono);
+        $numeracao = app(NumeracaoDps::class);
+        config(['audit.console' => true]);
+        $auditoriasAntes = Auditoria::query()->withoutGlobalScopes()->count();
+
+        $this->assertSame(['serie' => '1', 'numero' => 1], $numeracao->reservar($this->empresa));
+        $this->assertSame(['serie' => '1', 'numero' => 2], $numeracao->reservar($this->empresa));
+        $this->assertSame(['serie' => '1', 'numero' => 1], $numeracao->reservar($outra));
+
+        $this->assertSame(3, $this->empresa->refresh()->proximo_numero_dps);
+        $this->assertSame($auditoriasAntes, Auditoria::query()->withoutGlobalScopes()->count());
+    }
+
+    #[Test]
+    public function comando_so_roda_na_producao_restrita(): void
+    {
+        $this->empresa->update(['ambiente_emissao' => AmbienteEmissaoEnum::PRODUCAO]);
+
+        $this->artisan('nfse:testar-emissao', ['empresa' => $this->empresa->id, '--percentual-simples' => '6', '--enviar' => true])
+            ->expectsOutputToContain('só emite na produção restrita')
+            ->assertFailed();
+
+        $this->assertSame([], $this->emissor->enviadas);
+    }
+
+    #[Test]
+    public function comando_sem_enviar_assina_mas_nao_envia_nem_gasta_numero(): void
+    {
+        $this->enviarCertificado();
+
+        $this->artisan('nfse:testar-emissao', ['empresa' => $this->empresa->id, '--percentual-simples' => '6'])
+            ->expectsOutputToContain('validada no XSD e assinada')
+            ->expectsOutputToContain('Nada foi enviado')
+            ->assertSuccessful();
+
+        $this->assertSame([], $this->emissor->enviadas);
+        $this->assertSame(1, $this->empresa->refresh()->proximo_numero_dps);
+    }
+
+    #[Test]
+    public function comando_com_enviar_emite_e_confere_a_dps(): void
+    {
+        $this->enviarCertificado();
+
+        $this->artisan('nfse:testar-emissao', [
+            'empresa' => $this->empresa->id, '--percentual-simples' => '6', '--valor' => '10',
+            '--tomador-documento' => '11.444.777/0001-61', '--tomador-nome' => 'CLIENTE EXEMPLO', '--enviar' => true,
+        ])
+            ->expectsOutputToContain('Autorizada. Chave de acesso:')
+            ->expectsOutputToContain('confere com a chave recebida')
+            ->assertSuccessful();
+
+        $this->assertCount(1, $this->emissor->enviadas);
+        $this->assertStringContainsString('<CNPJ>11444777000161</CNPJ>', $this->emissor->enviadas[0]);
+        $this->assertStringContainsString('<vServ>10.00</vServ>', $this->emissor->enviadas[0]);
+        $this->assertSame(2, $this->empresa->refresh()->proximo_numero_dps);
+    }
+
+    #[Test]
+    public function comando_sem_certificado_explica_e_nao_quebra(): void
+    {
+        $this->artisan('nfse:testar-emissao', ['empresa' => $this->empresa->id, '--percentual-simples' => '6'])
+            ->expectsOutputToContain('não tem certificado A1 ativo')
+            ->assertFailed();
+    }
+
+    #[Test]
+    public function comando_exige_o_percentual_do_simples(): void
+    {
+        $this->artisan('nfse:testar-emissao', ['empresa' => $this->empresa->id])
+            ->expectsOutputToContain('--percentual-simples')
+            ->assertFailed();
+    }
+}

@@ -1,0 +1,166 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Console\Commands;
+
+use App\Enums\Empresa\AmbienteEmissaoEnum;
+use App\Exceptions\BusinessException;
+use App\Exceptions\NotFoundException;
+use App\Integrations\Nfse\ResultadoEmissao;
+use App\Integrations\Nfse\SituacaoEmissaoEnum;
+use App\Models\Atividade;
+use App\Models\Empresa;
+use App\Services\Certificado\Contracts\CertificadoServiceInterface;
+use App\Services\Nfse\Dps\DadosDps;
+use App\Services\Nfse\Dps\TomadorDps;
+use App\Services\Nfse\EmissaoDpsService;
+use App\Services\Nfse\NumeracaoDps;
+use Carbon\CarbonImmutable;
+use Illuminate\Console\Command;
+
+/**
+ * Teste ponta a ponta com a Sefin (Etapa 3), antes de existir tela de emissão.
+ * Só na produção restrita: lá a nota não tem valor fiscal. Sem `--enviar`,
+ * monta, valida e assina, mas não envia nem gasta número.
+ */
+class TestarEmissaoNfseCommand extends Command
+{
+    protected $signature = 'nfse:testar-emissao
+        {empresa : ID da empresa}
+        {--percentual-simples= : Percentual aproximado dos tributos do Simples (alíquota efetiva), ex.: 6.00}
+        {--valor=1.00 : Valor do serviço}
+        {--descricao= : Descrição do serviço (padrão: texto de teste)}
+        {--tomador-documento= : CNPJ ou CPF do tomador (sem tomador se omitido)}
+        {--tomador-nome= : Nome do tomador (obrigatório com documento)}
+        {--enviar : Envia de verdade para a produção restrita}
+        {--mostrar-xml : Mostra a DPS assinada e o XML da NFS-e}';
+
+    protected $description = 'Emite uma NFS-e de teste na produção restrita da Sefin Nacional';
+
+    public function handle(EmissaoDpsService $emissao, NumeracaoDps $numeracao, CertificadoServiceInterface $certificados): int
+    {
+        $empresa = Empresa::query()->withoutGlobalScopes()->find((int) $this->argument('empresa'));
+        $problema = $this->problema($empresa) ?? ($certificados->ativo($empresa) === null ? 'A empresa não tem certificado A1 ativo.' : null);
+
+        if ($problema !== null) {
+            $this->error($problema);
+
+            return self::FAILURE;
+        }
+
+        /** @var Empresa $empresa */
+        $atividade = $empresa->atividades()->withoutGlobalScopes()->orderByDesc('padrao')->orderBy('id')->firstOrFail();
+        $enviar = (bool) $this->option('enviar');
+        // Sem envio, o número só é mostrado: reservar gastaria um número à toa.
+        $numero = $enviar ? $numeracao->reservar($empresa) : ['serie' => $empresa->serie_dps, 'numero' => $empresa->proximo_numero_dps];
+
+        try {
+            $dados = $this->dados($empresa, $atividade, $numero);
+            $this->resumo($empresa, $dados);
+            $dps = $emissao->assinar($empresa, $dados);
+        } catch (BusinessException|NotFoundException $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $this->info("DPS montada, validada no XSD e assinada: {$dps->id}");
+        if ($this->option('mostrar-xml')) {
+            $this->line($dps->xml);
+        }
+
+        if (!$enviar) {
+            $this->warn('Nada foi enviado. Rode de novo com --enviar para emitir na produção restrita.');
+
+            return self::SUCCESS;
+        }
+
+        $resultado = $emissao->enviar($dps);
+        if ($resultado->situacao === SituacaoEmissaoEnum::INCERTA) {
+            $this->warn('Sem resposta conclusiva ('.$resultado->motivoIncerteza.'). Consultando a DPS antes de qualquer reenvio (RN4)...');
+            $resultado = $emissao->reconciliar($dps) ?? $resultado;
+        }
+
+        $this->relatar($resultado);
+
+        if ($resultado->autorizada()) {
+            $consulta = $emissao->reconciliar($dps);
+            $this->line('Consulta da DPS de volta: '.($consulta?->chaveAcesso === $resultado->chaveAcesso ? 'confere com a chave recebida.' : 'não confirmou a chave (ver acima).'));
+        }
+
+        return $resultado->autorizada() ? self::SUCCESS : self::FAILURE;
+    }
+
+    private function problema(?Empresa $empresa): ?string
+    {
+        return match (true) {
+            $empresa === null => 'Empresa não encontrada.',
+            $empresa->ambiente_emissao !== AmbienteEmissaoEnum::PRODUCAO_RESTRITA => 'Este comando só emite na produção restrita. Troque o ambiente da empresa para testes.',
+            $empresa->municipio_ibge === null => 'A empresa não tem município (código IBGE).',
+            !$empresa->atividades()->withoutGlobalScopes()->exists() => 'A empresa não tem atividade cadastrada.',
+            !is_numeric($this->option('percentual-simples')) => 'Informe --percentual-simples (alíquota efetiva do Simples, ex.: 6.00).',
+            !is_numeric($this->option('valor')) || (float) $this->option('valor') <= 0 => 'Valor inválido.',
+            $this->option('tomador-documento') !== null && blank($this->option('tomador-nome')) => 'Com --tomador-documento, informe também --tomador-nome.',
+            default => null,
+        };
+    }
+
+    /** @param  array{serie: string, numero: int}  $numero */
+    private function dados(Empresa $empresa, Atividade $atividade, array $numero): DadosDps
+    {
+        $fuso = (string) config('app.timezone');
+        // dhEmi não pode passar da hora de processamento da Sefin (E0008): um minuto de folga para relógio adiantado.
+        $agora = CarbonImmutable::now($fuso)->subSeconds((int) config('nfse.folga_dh_emissao_segundos', 60));
+        $documento = preg_replace('/\D/', '', (string) $this->option('tomador-documento'));
+
+        return new DadosDps(
+            ambiente: $empresa->ambiente_emissao,
+            emitidaEm: $agora,
+            competencia: $agora->toDateString(),
+            serie: $numero['serie'],
+            numero: $numero['numero'],
+            municipioEmissor: (string) $empresa->municipio_ibge,
+            cnpjPrestador: $empresa->cnpj,
+            inscricaoMunicipal: $empresa->inscricao_municipal,
+            municipioPrestacao: (string) $empresa->municipio_ibge,
+            codigoTributacaoNacional: $atividade->codigo_tributacao_nacional,
+            codigoNbs: $atividade->nbs,
+            descricao: (string) ($this->option('descricao') ?: 'Nota de teste de integração, sem valor fiscal.'),
+            valorServico: number_format((float) $this->option('valor'), 2, '.', ''),
+            issRetido: false,
+            percentualTributosSimples: number_format((float) $this->option('percentual-simples'), 2, '.', ''),
+            tomador: $documento !== '' ? new TomadorDps($documento, (string) $this->option('tomador-nome')) : null,
+        );
+    }
+
+    private function resumo(Empresa $empresa, DadosDps $dados): void
+    {
+        $this->table(['Campo', 'Valor'], [
+            ['Ambiente', $dados->ambiente->rotulo()],
+            ['Prestador', "{$empresa->razao_social} ({$empresa->cnpj})"],
+            ['Município', "{$empresa->municipio_nome} ({$dados->municipioEmissor})"],
+            ['Série / número', "{$dados->serie} / {$dados->numero}"],
+            ['Serviço', $dados->codigoTributacaoNacional.($dados->codigoNbs ? " · NBS {$dados->codigoNbs}" : '')],
+            ['Valor', $dados->valorServico],
+            ['Tomador', $dados->tomador?->nome ?? 'não informado'],
+        ]);
+    }
+
+    private function relatar(ResultadoEmissao $resultado): void
+    {
+        match ($resultado->situacao) {
+            SituacaoEmissaoEnum::AUTORIZADA => $this->info("Autorizada. Chave de acesso: {$resultado->chaveAcesso}"),
+            SituacaoEmissaoEnum::INCERTA => $this->warn('Continua incerta: '.$resultado->motivoIncerteza.' Não reenvie sem consultar a DPS de novo.'),
+            default => $this->error(ucfirst($resultado->situacao->value).'.'),
+        };
+
+        foreach ([...$resultado->erros, ...$resultado->alertas] as $erro) {
+            $this->line("  {$erro->codigo}: {$erro->descricao}".($erro->complemento ? " ({$erro->complemento})" : ''));
+        }
+
+        if ($this->option('mostrar-xml') && $resultado->xmlNfse !== null) {
+            $this->line($resultado->xmlNfse);
+        }
+    }
+}

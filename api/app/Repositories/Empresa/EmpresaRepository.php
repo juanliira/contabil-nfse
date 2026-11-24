@@ -63,6 +63,20 @@ class EmpresaRepository implements EmpresaRepositoryInterface
         return $empresa->refresh();
     }
 
+    public function reservarNumeroDps(Empresa $empresa): array
+    {
+        $travada = Empresa::query()->withoutGlobalScopes()
+            ->where('conta_id', $empresa->conta_id)
+            ->whereKey($empresa->id)
+            ->lockForUpdate()
+            ->firstOrFail(['id', 'serie_dps', 'proximo_numero_dps']);
+
+        // Pela query, sem o model: o contador não é alteração de cadastro e não entra na auditoria.
+        Empresa::query()->withoutGlobalScopes()->whereKey($travada->id)->increment('proximo_numero_dps');
+
+        return ['serie' => $travada->serie_dps, 'numero' => $travada->proximo_numero_dps];
+    }
+
     public function sincronizarClientes(Empresa $empresa, array $usuarioIds): void
     {
         $empresa->usuarios()->sync(

@@ -1,0 +1,243 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Integrations\Nfse\SefinNacional;
+
+use App\Enums\Empresa\AmbienteEmissaoEnum;
+use App\Integrations\Nfse\ConsultaDps;
+use App\Integrations\Nfse\EmissorNfseInterface;
+use App\Integrations\Nfse\ErroSefin;
+use App\Integrations\Nfse\ResultadoEmissao;
+use App\Integrations\Nfse\SituacaoConsultaDpsEnum;
+use App\Integrations\Nfse\SituacaoEmissaoEnum;
+use App\Services\Certificado\CredencialCertificado;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * API da Sefin Nacional (manual das APIs v1.2). Toda chamada é mTLS com o A1 da
+ * empresa, passado em memória ao cURL (CURLOPT_SSLCERT_BLOB): o certificado
+ * nunca vai para arquivo temporário. Sem novas tentativas automáticas no envio:
+ * repetir sem consultar antes pode duplicar a nota (RN4).
+ *
+ * Os nomes dos campos JSON (dpsXmlGZipB64, chaveAcesso, nfseXmlGZipB64, erros)
+ * são os usados pelas integrações públicas conhecidas; o Swagger oficial só
+ * abre com certificado e será conferido no primeiro teste real. A leitura
+ * ignora maiúsculas para aguentar "Codigo" e "codigo".
+ */
+final readonly class SefinNacionalEmissor implements EmissorNfseInterface
+{
+    private const string CODIGO_DUPLICADA = 'E0014';
+
+    public function emitir(string $dpsAssinada, string $idDps, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEmissao
+    {
+        try {
+            $resposta = $this->cliente($ambiente, $credencial)->post('/nfse', [
+                'dpsXmlGZipB64' => base64_encode((string) gzencode($dpsAssinada)),
+            ]);
+        } catch (ConnectionException) {
+            return $this->registrar(ResultadoEmissao::incerta($idDps, 'A Sefin não respondeu a tempo (conexão ou tempo esgotado).'), null);
+        }
+
+        return $this->registrar($this->traduzirEmissao($resposta, $idDps), $resposta->status());
+    }
+
+    public function consultarDps(string $idDps, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ConsultaDps
+    {
+        try {
+            $resposta = $this->cliente($ambiente, $credencial)->get('/dps/'.rawurlencode($idDps));
+        } catch (ConnectionException) {
+            return new ConsultaDps(SituacaoConsultaDpsEnum::SEM_RESPOSTA);
+        }
+
+        if ($resposta->successful()) {
+            $chave = $this->texto($resposta->json() ?? [], 'chaveAcesso');
+
+            return new ConsultaDps(SituacaoConsultaDpsEnum::GEROU_NFSE, $chave);
+        }
+
+        // Qualquer outra coisa que não seja "não existe" mantém a dúvida: melhor ficar incerta do que duplicar.
+        return new ConsultaDps($resposta->notFound() ? SituacaoConsultaDpsEnum::NAO_ENCONTRADA : SituacaoConsultaDpsEnum::SEM_RESPOSTA);
+    }
+
+    public function consultarNfse(string $chaveAcesso, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEmissao
+    {
+        try {
+            $resposta = $this->cliente($ambiente, $credencial)->get('/nfse/'.rawurlencode($chaveAcesso));
+        } catch (ConnectionException) {
+            return ResultadoEmissao::incerta('', 'A Sefin não respondeu a consulta da nota.');
+        }
+
+        $dados = $resposta->json() ?? [];
+        $xml = $this->descompactar($this->texto($dados, 'nfseXmlGZipB64'));
+
+        if (!$resposta->successful() || $xml === null) {
+            return ResultadoEmissao::incerta('', "Consulta da nota sem o XML (HTTP {$resposta->status()}).");
+        }
+
+        return new ResultadoEmissao(SituacaoEmissaoEnum::AUTORIZADA, (string) $this->texto($dados, 'idDps'), $chaveAcesso, $xml);
+    }
+
+    public function consultarConvenio(string $municipioIbge, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?array
+    {
+        try {
+            $resposta = $this->cliente($ambiente, $credencial)->get('/parametros_municipais/'.rawurlencode($municipioIbge).'/convenio');
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        $dados = $resposta->json();
+
+        return $resposta->successful() && is_array($dados) ? $dados : null;
+    }
+
+    private function cliente(AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): PendingRequest
+    {
+        return Http::baseUrl((string) config("nfse.ambientes.{$ambiente->value}.url"))
+            ->acceptJson()
+            ->asJson()
+            ->timeout((int) config('nfse.tempo_limite_segundos', 30))
+            ->connectTimeout((int) config('nfse.tempo_conexao_segundos', 10))
+            ->withOptions(['curl' => [
+                CURLOPT_SSLCERT_BLOB => $credencial->certificadoPem,
+                CURLOPT_SSLCERTTYPE => 'PEM',
+                CURLOPT_SSLKEY_BLOB => $credencial->chavePrivadaPem(),
+                CURLOPT_SSLKEYTYPE => 'PEM',
+            ]]);
+    }
+
+    private function traduzirEmissao(Response $resposta, string $idDps): ResultadoEmissao
+    {
+        // 5xx, 408 e 429: pode ou não ter sido processada; só a consulta da DPS decide.
+        if ($resposta->serverError() || in_array($resposta->status(), [408, 429], true)) {
+            return ResultadoEmissao::incerta($idDps, "A Sefin respondeu HTTP {$resposta->status()}.");
+        }
+
+        $dados = $resposta->json() ?? [];
+
+        if ($resposta->successful()) {
+            return $this->autorizada($dados, $idDps);
+        }
+
+        $erros = $this->listaDeErros($dados, 'erros');
+        if ($erros === []) {
+            $erros = [new ErroSefin("HTTP{$resposta->status()}", $this->motivoHttp($resposta->status()))];
+        }
+
+        $duplicada = in_array(self::CODIGO_DUPLICADA, array_map(fn (ErroSefin $e) => $e->codigo, $erros), true);
+
+        return new ResultadoEmissao(
+            $duplicada ? SituacaoEmissaoEnum::DUPLICADA : SituacaoEmissaoEnum::REJEITADA,
+            $idDps,
+            erros: $erros,
+        );
+    }
+
+    /** @param  array<mixed>  $dados */
+    private function autorizada(array $dados, string $idDps): ResultadoEmissao
+    {
+        $xml = $this->descompactar($this->texto($dados, 'nfseXmlGZipB64'));
+        $chave = $this->texto($dados, 'chaveAcesso') ?? ($xml !== null ? $this->chaveDoXml($xml) : null);
+
+        // Sucesso sem chave não prova nada: tratar como dúvida e consultar.
+        if ($chave === null) {
+            return ResultadoEmissao::incerta($idDps, 'A Sefin respondeu sucesso sem a chave de acesso.');
+        }
+
+        return new ResultadoEmissao(
+            SituacaoEmissaoEnum::AUTORIZADA,
+            $idDps,
+            $chave,
+            $xml,
+            alertas: $this->listaDeErros($dados, 'alertas'),
+        );
+    }
+
+    private function motivoHttp(int $status): string
+    {
+        return match ($status) {
+            401, 403 => 'A Sefin recusou a conexão. Confira se o certificado é ICP-Brasil, está válido e é da empresa.',
+            404 => 'Endereço da Sefin não encontrado. Confira a URL do ambiente.',
+            default => "A Sefin recusou o envio (HTTP {$status}) sem informar o motivo.",
+        };
+    }
+
+    /** @param  array<mixed>  $dados @return list<ErroSefin> */
+    private function listaDeErros(array $dados, string $campo): array
+    {
+        $lista = $this->valor($dados, $campo);
+        if (!is_array($lista)) {
+            return [];
+        }
+        // Às vezes vem um objeto só em vez de lista.
+        if (!array_is_list($lista)) {
+            $lista = [$lista];
+        }
+
+        $erros = [];
+        foreach ($lista as $item) {
+            if (is_array($item)) {
+                $erros[] = new ErroSefin(
+                    (string) ($this->texto($item, 'codigo') ?? 'SEM_CODIGO'),
+                    (string) ($this->texto($item, 'descricao') ?? 'Sem descrição.'),
+                    $this->texto($item, 'complemento'),
+                );
+            }
+        }
+
+        return $erros;
+    }
+
+    /** @param  array<mixed>  $dados */
+    private function valor(array $dados, string $campo): mixed
+    {
+        foreach ($dados as $chave => $valor) {
+            if (is_string($chave) && strcasecmp($chave, $campo) === 0) {
+                return $valor;
+            }
+        }
+
+        return null;
+    }
+
+    /** @param  array<mixed>  $dados */
+    private function texto(array $dados, string $campo): ?string
+    {
+        $valor = $this->valor($dados, $campo);
+
+        return is_scalar($valor) && (string) $valor !== '' ? (string) $valor : null;
+    }
+
+    private function descompactar(?string $base64): ?string
+    {
+        if ($base64 === null) {
+            return null;
+        }
+        $binario = base64_decode($base64, true);
+        $xml = $binario === false ? false : @gzdecode($binario);
+
+        return $xml === false ? null : $xml;
+    }
+
+    /** A chave é o Id do infNFSe sem o prefixo "NFS" (50 posições). */
+    private function chaveDoXml(string $xml): ?string
+    {
+        return preg_match('/<infNFSe[^>]*\sId="NFS([0-9A-Z]{50})"/', $xml, $m) === 1 ? $m[1] : null;
+    }
+
+    /** Só situação, HTTP e códigos: nada da nota (tomador, valores, XML) vai para o log. */
+    private function registrar(ResultadoEmissao $resultado, ?int $status): ResultadoEmissao
+    {
+        Log::info('[SefinNacional] envio de DPS', [
+            'situacao' => $resultado->situacao->value,
+            'http' => $status,
+            'codigos' => $resultado->codigosDeErro(),
+        ]);
+
+        return $resultado;
+    }
+}

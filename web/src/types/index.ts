@@ -123,7 +123,8 @@ export type AcaoAuditoria =
   | "duas_etapas_desativada"
   | "codigos_recuperacao_gerados"
   | "certificado_senha_revelada"
-  | "certificado_baixado";
+  | "certificado_baixado"
+  | "certificado_usado";
 
 /** Registro do log já traduzido pela API (rótulos, enums e datas formatados). */
 export interface RegistroAuditoria {

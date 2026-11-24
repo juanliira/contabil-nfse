@@ -31,6 +31,7 @@
         <env name="CERTIFICADO_CHAVE_MESTRA_ANTERIOR" value="" force="true"/>
         <!-- Nenhum teste usa rede. -->
         <env name="CONSULTA_CNPJ_PROVEDOR" value="falso" force="true"/>
+        <env name="NFSE_EMISSOR" value="falso" force="true"/>
         <env name="BROADCAST_CONNECTION" value="null" force="true"/>
         <env name="CACHE_STORE" value="array" force="true"/>
         <!-- Testes sempre no Postgres de teste: FKs compostas e CHECK fazem parte da segurança. -->

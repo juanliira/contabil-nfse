@@ -12,6 +12,10 @@ use OwenIt\Auditing\Events\AuditCustom;
 /**
  * Registra no log um fato que não é alteração de coluna (troca de papel, senha
  * do certificado revelada...). Nunca passe segredo em `$antes`/`$depois`.
+ *
+ * Grava também em comando e fila (`audit.console` desligado só vale para as
+ * alterações automáticas de coluna): o uso do certificado numa emissão em fila
+ * precisa ficar registrado (ESPECIFICACAO §8).
  */
 final class EventoAuditoria
 {
@@ -25,7 +29,14 @@ final class EventoAuditoria
         $registro->isCustomEvent = true;
         $registro->auditCustomOld = $antes;
         $registro->auditCustomNew = $depois;
-        Event::dispatch(new AuditCustom($registro));
+        $console = config('audit.console');
+        config(['audit.console' => true]);
+
+        try {
+            Event::dispatch(new AuditCustom($registro));
+        } finally {
+            config(['audit.console' => $console]);
+        }
 
         $registro->isCustomEvent = false;
         $registro->auditCustomOld = $registro->auditCustomNew = null;

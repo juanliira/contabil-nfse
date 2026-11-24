@@ -42,6 +42,7 @@ const ACOES: Record<AcaoAuditoria, string> = {
   codigos_recuperacao_gerados: "Novos códigos de recuperação",
   certificado_senha_revelada: "Senha do certificado vista",
   certificado_baixado: "Certificado baixado",
+  certificado_usado: "Certificado usado para assinar",
 };
 
 /** Usuário ainda não tem página própria: o log leva para a lista. */
