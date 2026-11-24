@@ -106,6 +106,14 @@ class SefinNacionalEmissorTest extends TestCase
     }
 
     #[Test]
+    public function erro_no_singular_como_a_sefin_responde(): void
+    {
+        Http::fake([self::URL.'/nfse' => Http::response(['tipoAmbiente' => 2, 'erro' => ['codigo' => 'E0037', 'descricao' => 'Município não aderente.']], 400)]);
+
+        $this->assertSame(['E0037'], $this->emitir()->codigosDeErro());
+    }
+
+    #[Test]
     public function e0014_e_duplicada(): void
     {
         Http::fake([self::URL.'/nfse' => Http::response(['erros' => ['Codigo' => 'E0014', 'Descricao' => 'DPS já gerou NFS-e.']], 400)]);
@@ -172,7 +180,7 @@ class SefinNacionalEmissorTest extends TestCase
     {
         Http::fake([
             self::URL.'/nfse/'.self::CHAVE => Http::response(['chaveAcesso' => self::CHAVE, 'nfseXmlGZipB64' => self::gzB64('<NFSe/>')]),
-            self::URL.'/parametros_municipais/3550308/convenio' => Http::response(['parametrosConvenio' => ['aderenteEmissorNacional' => 1]]),
+            'https://adn.producaorestrita.nfse.gov.br/parametrizacao/3550308/convenio' => Http::response(['parametrosConvenio' => ['aderenteEmissorNacional' => 1]]),
         ]);
         $emissor = new SefinNacionalEmissor;
 

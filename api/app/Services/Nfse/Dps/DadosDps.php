@@ -35,5 +35,7 @@ final readonly class DadosDps
         /** Percentual aproximado dos tributos do Simples (pTotTribSN), ex.: "6.00". */
         public string $percentualTributosSimples,
         public ?TomadorDps $tomador = null,
+        /** Só para serviço de construção (E0370). */
+        public ?ObraDps $obra = null,
     ) {}
 }

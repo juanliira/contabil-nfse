@@ -228,6 +228,39 @@ class EmissaoDpsTest extends TestCase
     }
 
     #[Test]
+    public function comando_exige_a_obra_em_servico_de_construcao(): void
+    {
+        $this->enviarCertificado();
+        Atividade::query()->withoutGlobalScopes()->update(['codigo_tributacao_nacional' => '070202', 'item_lista_servico' => '07.02']);
+
+        $this->artisan('nfse:testar-emissao', ['empresa' => $this->empresa->id, '--percentual-simples' => '4.5', '--enviar' => true])
+            ->expectsOutputToContain('exige a obra (E0370)')
+            ->assertFailed();
+        $this->assertSame([], $this->emissor->enviadas);
+
+        $this->artisan('nfse:testar-emissao', ['empresa' => $this->empresa->id, '--percentual-simples' => '4.5', '--obra-cno' => '12.345.678901/23', '--enviar' => true])
+            ->assertSuccessful();
+        $this->assertStringContainsString('<obra><cObra>1234567890123</cObra></obra>', $this->emissor->enviadas[0]);
+        // Tentativa barrada não gasta número.
+        $this->assertSame(2, $this->empresa->refresh()->proximo_numero_dps);
+    }
+
+    #[Test]
+    public function comando_nao_envia_quando_o_municipio_nao_adere_ao_emissor_nacional(): void
+    {
+        $this->enviarCertificado();
+        $this->emissor->aderenteEmissorNacional = 0;
+
+        $this->artisan('nfse:testar-emissao', ['empresa' => $this->empresa->id, '--percentual-simples' => '6', '--enviar' => true])
+            ->expectsOutputToContain('não emite pelo Emissor Nacional')
+            ->assertFailed();
+
+        $this->assertSame([], $this->emissor->enviadas);
+        $this->assertSame(1, $this->empresa->refresh()->proximo_numero_dps);
+        $this->assertFalse($this->servico()->municipioEmiteNoNacional($this->empresa));
+    }
+
+    #[Test]
     public function comando_exige_o_percentual_do_simples(): void
     {
         $this->artisan('nfse:testar-emissao', ['empresa' => $this->empresa->id])

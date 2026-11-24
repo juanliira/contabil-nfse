@@ -20,14 +20,13 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * API da Sefin Nacional (manual das APIs v1.2). Toda chamada é mTLS com o A1 da
- * empresa, passado em memória ao cURL (CURLOPT_SSLCERT_BLOB): o certificado
+ * empresa, passado em memória ao cURL por ManipuladorCurlMtls: o certificado
  * nunca vai para arquivo temporário. Sem novas tentativas automáticas no envio:
  * repetir sem consultar antes pode duplicar a nota (RN4).
  *
- * Os nomes dos campos JSON (dpsXmlGZipB64, chaveAcesso, nfseXmlGZipB64, erros)
- * são os usados pelas integrações públicas conhecidas; o Swagger oficial só
- * abre com certificado e será conferido no primeiro teste real. A leitura
- * ignora maiúsculas para aguentar "Codigo" e "codigo".
+ * Campos JSON: `erro` {codigo, descricao} e `tipoAmbiente` conferidos na produção
+ * restrita (24/11/2026); dpsXmlGZipB64, chaveAcesso, nfseXmlGZipB64 e `erros` vêm
+ * das integrações públicas conhecidas. A leitura ignora maiúsculas.
  */
 final readonly class SefinNacionalEmissor implements EmissorNfseInterface
 {
@@ -85,7 +84,8 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
     public function consultarConvenio(string $municipioIbge, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?array
     {
         try {
-            $resposta = $this->cliente($ambiente, $credencial)->get('/parametros_municipais/'.rawurlencode($municipioIbge).'/convenio');
+            // Os parâmetros municipais ficam no ADN, não na Sefin (confirmado na produção restrita em 24/11/2026).
+            $resposta = $this->cliente($ambiente, $credencial, 'url_parametros')->get('/'.rawurlencode($municipioIbge).'/convenio');
         } catch (ConnectionException) {
             return null;
         }
@@ -95,19 +95,14 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
         return $resposta->successful() && is_array($dados) ? $dados : null;
     }
 
-    private function cliente(AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): PendingRequest
+    private function cliente(AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial, string $url = 'url'): PendingRequest
     {
-        return Http::baseUrl((string) config("nfse.ambientes.{$ambiente->value}.url"))
+        return Http::baseUrl((string) config("nfse.ambientes.{$ambiente->value}.{$url}"))
             ->acceptJson()
             ->asJson()
             ->timeout((int) config('nfse.tempo_limite_segundos', 30))
             ->connectTimeout((int) config('nfse.tempo_conexao_segundos', 10))
-            ->withOptions(['curl' => [
-                CURLOPT_SSLCERT_BLOB => $credencial->certificadoPem,
-                CURLOPT_SSLCERTTYPE => 'PEM',
-                CURLOPT_SSLKEY_BLOB => $credencial->chavePrivadaPem(),
-                CURLOPT_SSLKEYTYPE => 'PEM',
-            ]]);
+            ->setHandler(new ManipuladorCurlMtls($credencial));
     }
 
     private function traduzirEmissao(Response $resposta, string $idDps): ResultadoEmissao
@@ -123,7 +118,8 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
             return $this->autorizada($dados, $idDps);
         }
 
-        $erros = $this->listaDeErros($dados, 'erros');
+        // A Sefin responde `erro` (um objeto) nas consultas; o envio pode trazer `erros` (lista).
+        $erros = [...$this->listaDeErros($dados, 'erros'), ...$this->listaDeErros($dados, 'erro')];
         if ($erros === []) {
             $erros = [new ErroSefin("HTTP{$resposta->status()}", $this->motivoHttp($resposta->status()))];
         }

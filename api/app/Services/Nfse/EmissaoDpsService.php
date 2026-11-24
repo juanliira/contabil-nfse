@@ -59,6 +59,19 @@ final readonly class EmissaoDpsService
             : $resultado;
     }
 
+    /**
+     * D15: o município da empresa emite pelo Emissor Nacional? Pergunta ao ADN com o
+     * certificado da empresa. Sem ele a Sefin recusa com E0039. null = sem resposta.
+     */
+    public function municipioEmiteNoNacional(Empresa $empresa): ?bool
+    {
+        $credencial = $this->certificados->credencialParaAssinar($empresa);
+        $convenio = $this->emissor->consultarConvenio((string) $empresa->municipio_ibge, $empresa->ambiente_emissao, $credencial);
+        $adere = data_get($convenio, 'parametrosConvenio.aderenteEmissorNacional');
+
+        return $adere === null ? null : (int) $adere === 1;
+    }
+
     /** RN4: o que a Sefin sabe desta DPS, para decidir uma nota incerta. */
     public function reconciliar(DpsAssinada $dps): ?ResultadoEmissao
     {

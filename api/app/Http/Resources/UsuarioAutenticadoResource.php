@@ -32,6 +32,8 @@ class UsuarioAutenticadoResource extends JsonResource
             'duasEtapas' => [
                 'ativa' => $this->temDuasEtapas(),
                 'obrigatoria' => $this->tipo->exigeDuasEtapas(),
+                // Interruptor geral desligado: o front não pede código nem cobra a configuração.
+                'suspensa' => !config('seguranca.duas_etapas_ativa', true),
                 'codigosRecuperacaoRestantes' => $this->temDuasEtapas() ? count($this->codigos_recuperacao ?? []) : null,
             ],
             'conta' => [

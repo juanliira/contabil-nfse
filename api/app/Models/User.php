@@ -94,6 +94,12 @@ class User extends Authenticatable implements Auditable
         return $this->totp_confirmado_em !== null;
     }
 
+    /** Login e reautenticação pedem o código: tem duas etapas e o interruptor geral está ligado. */
+    public function pedeCodigoDuasEtapas(): bool
+    {
+        return config('seguranca.duas_etapas_ativa', true) && $this->temDuasEtapas();
+    }
+
     /** Escritório sem duas etapas ativas não entra nas rotas da conta (ESPECIFICACAO §4.1). */
     public function precisaConfigurarDuasEtapas(): bool
     {

@@ -108,12 +108,7 @@ final class MontadorDps
             $nac = $this->filho($end, 'endNac');
             $this->filho($nac, 'cMun', $t->endereco->municipioIbge);
             $this->filho($nac, 'CEP', $t->endereco->cep);
-            $this->filho($end, 'xLgr', $t->endereco->logradouro);
-            $this->filho($end, 'nro', $t->endereco->numero);
-            if ($t->endereco->complemento !== null && $t->endereco->complemento !== '') {
-                $this->filho($end, 'xCpl', $t->endereco->complemento);
-            }
-            $this->filho($end, 'xBairro', $t->endereco->bairro);
+            $this->enderecoSimples($end, $t->endereco);
         }
 
         if ($t->email !== null && $t->email !== '') {
@@ -136,6 +131,40 @@ final class MontadorDps
             $this->filho($cServ, 'xDescServ', $d->descricao);
             $this->nbs($cServ, $d);
         }
+
+        if ($d->obra !== null) {
+            $this->obra($serv, $d->obra);
+        }
+    }
+
+    private function obra(DOMElement $serv, ObraDps $o): void
+    {
+        $obra = $this->filho($serv, 'obra');
+        if (!blank($o->inscricaoImobiliaria)) {
+            $this->filho($obra, 'inscImobFisc', $o->inscricaoImobiliaria);
+        }
+
+        if (!blank($o->cno)) {
+            $this->filho($obra, 'cObra', $o->cno);
+
+            return;
+        }
+
+        // Sem CNO, o endereço da obra (sem o município: vale o local da prestação).
+        $end = $this->filho($obra, 'end');
+        $this->filho($end, 'CEP', $o->endereco->cep);
+        $this->enderecoSimples($end, $o->endereco);
+    }
+
+    /** xLgr, nro, xCpl e xBairro, na ordem do leiaute. */
+    private function enderecoSimples(DOMElement $end, EnderecoDps $e): void
+    {
+        $this->filho($end, 'xLgr', $e->logradouro);
+        $this->filho($end, 'nro', $e->numero);
+        if (!blank($e->complemento)) {
+            $this->filho($end, 'xCpl', $e->complemento);
+        }
+        $this->filho($end, 'xBairro', $e->bairro);
     }
 
     private function nbs(DOMElement $cServ, DadosDps $d): void

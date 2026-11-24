@@ -13,6 +13,8 @@ use App\Models\Atividade;
 use App\Models\Empresa;
 use App\Services\Certificado\Contracts\CertificadoServiceInterface;
 use App\Services\Nfse\Dps\DadosDps;
+use App\Services\Nfse\Dps\EnderecoDps;
+use App\Services\Nfse\Dps\ObraDps;
 use App\Services\Nfse\Dps\TomadorDps;
 use App\Services\Nfse\EmissaoDpsService;
 use App\Services\Nfse\NumeracaoDps;
@@ -33,6 +35,8 @@ class TestarEmissaoNfseCommand extends Command
         {--descricao= : Descrição do serviço (padrão: texto de teste)}
         {--tomador-documento= : CNPJ ou CPF do tomador (sem tomador se omitido)}
         {--tomador-nome= : Nome do tomador (obrigatório com documento)}
+        {--obra-cno= : CNO da obra (serviços de construção)}
+        {--obra-endereco-da-empresa : Sem CNO, usa o endereço da empresa como endereço da obra (só para teste)}
         {--enviar : Envia de verdade para a produção restrita}
         {--mostrar-xml : Mostra a DPS assinada e o XML da NFS-e}';
 
@@ -51,12 +55,26 @@ class TestarEmissaoNfseCommand extends Command
 
         /** @var Empresa $empresa */
         $atividade = $empresa->atividades()->withoutGlobalScopes()->orderByDesc('padrao')->orderBy('id')->firstOrFail();
+        $obra = $this->obra($empresa);
+
+        if ($obra === null && in_array($atividade->codigo_tributacao_nacional, (array) config('nfse.servicos_com_obra'), true)) {
+            $this->error('Serviço de construção: a Sefin exige a obra (E0370). Informe --obra-cno ou --obra-endereco-da-empresa.');
+
+            return self::FAILURE;
+        }
         $enviar = (bool) $this->option('enviar');
+
+        if ($enviar && $emissao->municipioEmiteNoNacional($empresa) === false) {
+            $this->error("O município {$empresa->municipio_nome} ({$empresa->municipio_ibge}) não emite pelo Emissor Nacional (convênio no ADN): a Sefin recusaria com E0039. Nada foi enviado.");
+
+            return self::FAILURE;
+        }
+
         // Sem envio, o número só é mostrado: reservar gastaria um número à toa.
         $numero = $enviar ? $numeracao->reservar($empresa) : ['serie' => $empresa->serie_dps, 'numero' => $empresa->proximo_numero_dps];
 
         try {
-            $dados = $this->dados($empresa, $atividade, $numero);
+            $dados = $this->dados($empresa, $atividade, $numero, $obra);
             $this->resumo($empresa, $dados);
             $dps = $emissao->assinar($empresa, $dados);
         } catch (BusinessException|NotFoundException $e) {
@@ -102,12 +120,13 @@ class TestarEmissaoNfseCommand extends Command
             !is_numeric($this->option('percentual-simples')) => 'Informe --percentual-simples (alíquota efetiva do Simples, ex.: 6.00).',
             !is_numeric($this->option('valor')) || (float) $this->option('valor') <= 0 => 'Valor inválido.',
             $this->option('tomador-documento') !== null && blank($this->option('tomador-nome')) => 'Com --tomador-documento, informe também --tomador-nome.',
+            $this->option('obra-endereco-da-empresa') && blank($empresa->endereco['cep'] ?? null) => 'A empresa não tem endereço completo para usar como endereço da obra.',
             default => null,
         };
     }
 
     /** @param  array{serie: string, numero: int}  $numero */
-    private function dados(Empresa $empresa, Atividade $atividade, array $numero): DadosDps
+    private function dados(Empresa $empresa, Atividade $atividade, array $numero, ?ObraDps $obra): DadosDps
     {
         $fuso = (string) config('app.timezone');
         // dhEmi não pode passar da hora de processamento da Sefin (E0008): um minuto de folga para relógio adiantado.
@@ -131,7 +150,30 @@ class TestarEmissaoNfseCommand extends Command
             issRetido: false,
             percentualTributosSimples: number_format((float) $this->option('percentual-simples'), 2, '.', ''),
             tomador: $documento !== '' ? new TomadorDps($documento, (string) $this->option('tomador-nome')) : null,
+            obra: $obra,
         );
+    }
+
+    private function obra(Empresa $empresa): ?ObraDps
+    {
+        if (!blank($this->option('obra-cno'))) {
+            return new ObraDps(cno: preg_replace('/\D/', '', (string) $this->option('obra-cno')));
+        }
+
+        if (!$this->option('obra-endereco-da-empresa')) {
+            return null;
+        }
+
+        $e = (array) $empresa->endereco;
+
+        return new ObraDps(endereco: new EnderecoDps(
+            (string) $empresa->municipio_ibge,
+            preg_replace('/\D/', '', (string) $e['cep']),
+            (string) ($e['logradouro'] ?? ''),
+            (string) (($e['numero'] ?? '') ?: 'S/N'),
+            (string) ($e['bairro'] ?? ''),
+            $e['complemento'] ?? null,
+        ));
     }
 
     private function resumo(Empresa $empresa, DadosDps $dados): void
@@ -144,6 +186,7 @@ class TestarEmissaoNfseCommand extends Command
             ['Serviço', $dados->codigoTributacaoNacional.($dados->codigoNbs ? " · NBS {$dados->codigoNbs}" : '')],
             ['Valor', $dados->valorServico],
             ['Tomador', $dados->tomador?->nome ?? 'não informado'],
+            ['Obra', $dados->obra === null ? 'não se aplica' : ($dados->obra->cno !== null ? "CNO {$dados->obra->cno}" : 'endereço informado')],
         ]);
     }
 

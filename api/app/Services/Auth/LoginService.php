@@ -57,7 +57,7 @@ readonly class LoginService implements LoginServiceInterface
             throw new UsuarioInativoException;
         }
 
-        if ($usuario->temDuasEtapas()) {
+        if ($usuario->pedeCodigoDuasEtapas()) {
             $sessao->put(self::CHAVE_DESAFIO, [
                 'usuario_id' => $usuario->id,
                 'expira_em' => now()->addMinutes((int) config('seguranca.desafio_login_minutos', 5))->getTimestamp(),

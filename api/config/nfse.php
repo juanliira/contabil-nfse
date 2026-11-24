@@ -12,6 +12,7 @@ return [
         'producao_restrita' => [
             'url' => env('NFSE_URL_PRODUCAO_RESTRITA', 'https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional'),
             // tpAmb da DPS: 2 = homologação (produção restrita).
+            'url_parametros' => env('NFSE_URL_PARAMETROS_PRODUCAO_RESTRITA', 'https://adn.producaorestrita.nfse.gov.br/parametrizacao'),
             'tp_amb' => '2',
             // Produção restrita já roda o leiaute com a Reforma Tributária: tem finNFSe e
             // o cNBS vem antes da descrição (a ordem do XSD é exigida).
@@ -20,6 +21,7 @@ return [
         ],
         'producao' => [
             'url' => env('NFSE_URL_PRODUCAO', 'https://sefin.nfse.gov.br/SefinNacional'),
+            'url_parametros' => env('NFSE_URL_PARAMETROS_PRODUCAO', 'https://adn.nfse.gov.br/parametrizacao'),
             'tp_amb' => '1',
             'leiaute' => 'v1.01',
             'xsd' => resource_path('nfse/xsd/producao-v1.01-20260209'),
@@ -44,4 +46,8 @@ return [
 
     // Folga contra relógio adiantado: dhEmi depois do processamento na Sefin é rejeitada (E0008).
     'folga_dh_emissao_segundos' => 60,
+
+    // Códigos de tributação nacional que exigem o grupo `obra` na DPS (regra E0370,
+    // Anexo I v1.01 da produção restrita, 20/10/2026). Mudou a regra? Atualize aqui.
+    'servicos_com_obra' => ['070201', '070202', '070401', '070501', '070502', '070601', '070602', '070701', '070801', '071701', '071901', '141403', '141404'],
 ];

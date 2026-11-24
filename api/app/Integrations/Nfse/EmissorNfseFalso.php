@@ -19,6 +19,9 @@ final class EmissorNfseFalso implements EmissorNfseInterface
     /** @var array<string, string> Id da DPS => chave das que "geraram" nota */
     private array $geradas = [];
 
+    /** Resposta do convênio: 1 adere ao Emissor Nacional, 0 não adere. */
+    public int $aderenteEmissorNacional = 1;
+
     public function __construct(public SituacaoEmissaoEnum $cenario = SituacaoEmissaoEnum::AUTORIZADA) {}
 
     public function emitir(string $dpsAssinada, string $idDps, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEmissao
@@ -56,7 +59,7 @@ final class EmissorNfseFalso implements EmissorNfseInterface
 
     public function consultarConvenio(string $municipioIbge, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?array
     {
-        return ['aderenteEmissorNacional' => 1];
+        return ['parametrosConvenio' => ['aderenteAmbienteNacional' => 1, 'aderenteEmissorNacional' => $this->aderenteEmissorNacional]];
     }
 
     private function gerar(string $idDps): ResultadoEmissao

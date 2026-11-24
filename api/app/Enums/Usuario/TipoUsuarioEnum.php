@@ -16,7 +16,7 @@ enum TipoUsuarioEnum: string
     /** Verificação em duas etapas obrigatória (ESPECIFICACAO §4.1). */
     public function exigeDuasEtapas(): bool
     {
-        return $this === self::ESCRITORIO;
+        return $this === self::ESCRITORIO && config('seguranca.duas_etapas_ativa', true);
     }
 
     /**

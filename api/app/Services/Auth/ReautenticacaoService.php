@@ -28,7 +28,7 @@ readonly class ReautenticacaoService implements ReautenticacaoServiceInterface
     {
         $senhaCerta = $usuario->password !== null && Hash::check($senha, $usuario->password);
         // O código só é conferido com a senha certa, para não gastar passo nem código de recuperação à toa.
-        $codigoCerto = !$usuario->temDuasEtapas()
+        $codigoCerto = !$usuario->pedeCodigoDuasEtapas()
             || ($senhaCerta && $codigo !== null && $this->duasEtapasService->verificarCodigo($usuario, $codigo));
 
         if (!$senhaCerta || !$codigoCerto) {

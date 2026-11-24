@@ -173,6 +173,8 @@ function PainelCliente() {
   const telefone = escritorio.data?.telefone?.replace(/\D/g, "") ?? "";
   const whatsapp = telefone ? `https://wa.me/55${telefone}` : null;
   const certificadoVencendo = e.certificado !== null && !e.certificado.vencido && e.certificado.diasParaVencer <= DIAS_ALERTA_CERTIFICADO;
+  // Com as duas etapas suspensas na API (só local), o painel não cobra a ativação.
+  const cobrarDuasEtapas = !usuario?.duasEtapas.ativa && !usuario?.duasEtapas.suspensa;
   const padrao = atividades.data?.find((a) => a.padrao);
   const urlEmpresa = `/empresas/${e.id}`;
 
@@ -213,7 +215,7 @@ function PainelCliente() {
         <AcaoRapida href="/seguranca" icone={ShieldCheck} rotulo="Segurança" />
       </AcoesRapidas>
 
-      <ParaFazerAgora resumo={plural(e.pendencias.length + (certificadoVencendo ? 1 : 0) + (usuario?.duasEtapas.ativa ? 0 : 1), "item", "itens")}>
+      <ParaFazerAgora resumo={plural(e.pendencias.length + (certificadoVencendo ? 1 : 0) + (cobrarDuasEtapas ? 1 : 0), "item", "itens")}>
         {e.pendencias.map((p) => (
           <ItemParaFazer
             key={p.codigo}
@@ -231,7 +233,7 @@ function PainelCliente() {
             acao={whatsapp ? { rotulo: "Avisar o escritório", href: whatsapp, externo: true } : undefined}
           />
         )}
-        {!usuario?.duasEtapas.ativa && (
+        {cobrarDuasEtapas && (
           <ItemParaFazer
             icone={ShieldCheck}
             titulo="Ative a verificação em duas etapas"
@@ -239,7 +241,7 @@ function PainelCliente() {
             acao={{ rotulo: "Ativar", href: "/seguranca" }}
           />
         )}
-        {e.pendencias.length === 0 && !certificadoVencendo && usuario?.duasEtapas.ativa && <TudoEmDia texto="Nada pendente. A empresa está pronta para emitir." />}
+        {e.pendencias.length === 0 && !certificadoVencendo && !cobrarDuasEtapas && <TudoEmDia texto="Nada pendente. A empresa está pronta para emitir." />}
       </ParaFazerAgora>
 
       <section aria-labelledby="titulo-empresa-numeros">

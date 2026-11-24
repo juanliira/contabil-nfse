@@ -32,6 +32,8 @@ export interface EstadoDuasEtapas {
   ativa: boolean;
   /** Para quem é do escritório: sem ela, as rotas da conta respondem DUAS_ETAPAS_OBRIGATORIA. */
   obrigatoria: boolean;
+  /** Interruptor geral desligado na API: login e reautenticação pedem só a senha. */
+  suspensa: boolean;
   codigosRecuperacaoRestantes: number | null;
 }
 

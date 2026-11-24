@@ -25,7 +25,7 @@ interface ReautenticarDialogProps {
 
 export function ReautenticarDialog({ aberto, onConfirmado, onCancelar }: ReautenticarDialogProps) {
   const { usuario } = useAuth();
-  const pedeCodigo = usuario?.duasEtapas.ativa ?? false;
+  const pedeCodigo = (usuario?.duasEtapas.ativa ?? false) && !usuario?.duasEtapas.suspensa;
   const [erro, setErro] = useState("");
   const {
     register,

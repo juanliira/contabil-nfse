@@ -90,6 +90,12 @@ export default function Seguranca() {
         </div>
       )}
 
+      {usuario?.duasEtapas.suspensa && (
+        <p role="status" className="mb-4 max-w-2xl rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-[14px] text-warning-texto">
+          A verificação em duas etapas está suspensa neste ambiente: o login e as confirmações pedem só a senha.
+        </p>
+      )}
+
       <Card className="max-w-2xl">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-[17px]">

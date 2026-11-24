@@ -4,6 +4,11 @@
 | Verificação em duas etapas e reautenticação (ESPECIFICACAO §4.1).
 */
 return [
+    // Interruptor geral da verificação em duas etapas. Desligado, o login e a
+    // reautenticação pedem só a senha e o escritório não é obrigado a configurar;
+    // as chaves já cadastradas ficam guardadas. Produção: sempre true.
+    'duas_etapas_ativa' => (bool) env('SEGURANCA_DUAS_ETAPAS', true),
+
     // Nome que aparece no aplicativo autenticador (Google Authenticator, 1Password...).
     'emissor_totp' => env('SEGURANCA_EMISSOR_TOTP', env('APP_NAME', 'Contabil')),
 

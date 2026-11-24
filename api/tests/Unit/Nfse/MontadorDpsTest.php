@@ -6,8 +6,10 @@ namespace Tests\Unit\Nfse;
 
 use App\Enums\Empresa\AmbienteEmissaoEnum;
 use App\Exceptions\Nfse\DpsInvalidaException;
+use App\Services\Nfse\Dps\EnderecoDps;
 use App\Services\Nfse\Dps\IdentificadorDps;
 use App\Services\Nfse\Dps\MontadorDps;
+use App\Services\Nfse\Dps\ObraDps;
 use App\Services\Nfse\Dps\TomadorDps;
 use App\Services\Nfse\Dps\ValidadorXsd;
 use DOMDocument;
@@ -32,7 +34,7 @@ class MontadorDpsTest extends TestCase
     {
         $casos = [];
         foreach (self::ambientes() as $nome => [$ambiente]) {
-            foreach (['tomador_cnpj', 'tomador_cpf', 'sem_tomador', 'iss_retido', 'sem_nbs_e_im'] as $caso) {
+            foreach (['tomador_cnpj', 'tomador_cpf', 'sem_tomador', 'iss_retido', 'sem_nbs_e_im', 'obra_por_endereco', 'obra_por_cno'] as $caso) {
                 $casos["{$nome}: {$caso}"] = [$ambiente, $caso];
             }
         }
@@ -49,6 +51,8 @@ class MontadorDpsTest extends TestCase
             'sem_tomador' => ['tomador' => null],
             'iss_retido' => ['issRetido' => true],
             'sem_nbs_e_im' => ['codigoNbs' => null, 'inscricaoMunicipal' => null],
+            'obra_por_endereco' => ['codigoTributacaoNacional' => '070202', 'obra' => new ObraDps(endereco: new EnderecoDps('3550308', '01001000', 'RUA DA OBRA', '100', 'CENTRO'))],
+            'obra_por_cno' => ['codigoTributacaoNacional' => '070202', 'obra' => new ObraDps(cno: '123456789012', inscricaoImobiliaria: '0001234')],
             default => [],
         }]);
 
@@ -96,6 +100,21 @@ class MontadorDpsTest extends TestCase
         $this->assertSame('6.00', $x->evaluate('string(//n:totTrib/n:pTotTribSN)'));
         $this->assertSame('2', $x->evaluate('string(//n:tpRetISSQN)'));
         $this->assertSame('1500.00', $x->evaluate('string(//n:vServ)'));
+    }
+
+    #[Test]
+    public function obra_vai_depois_do_servico_com_cno_ou_endereco(): void
+    {
+        $comEndereco = new ObraDps(endereco: new EnderecoDps('3550308', '01001000', 'RUA DA OBRA', '100', 'CENTRO', 'LOTE 3'));
+        $x = $this->xpath(MontadorDps::paraAmbiente(AmbienteEmissaoEnum::PRODUCAO_RESTRITA)->montar($this->dadosDps(['obra' => $comEndereco]))['xml']);
+
+        $this->assertSame('obra', $x->query('//n:serv/n:cServ/following-sibling::*[1]')->item(0)?->localName);
+        $this->assertSame('01001000', $x->evaluate('string(//n:obra/n:end/n:CEP)'));
+        $this->assertSame('LOTE 3', $x->evaluate('string(//n:obra/n:end/n:xCpl)'));
+        $this->assertSame(0, $x->query('//n:obra/n:cObra')->length);
+
+        $this->expectException(\InvalidArgumentException::class);
+        new ObraDps;
     }
 
     #[Test]
