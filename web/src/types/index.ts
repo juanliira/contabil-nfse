@@ -346,3 +346,15 @@ export interface ResumoCarteira {
   incertasSemResposta: NotaFiscal[];
   recentes: NotaFiscal[];
 }
+
+/** Serviço da lista nacional da NFS-e (catálogo oficial, Etapa 4B). */
+export interface ServicoNacional {
+  /** Código de tributação nacional, 6 dígitos. */
+  codigo: string;
+  /** Item da LC 116 ("01.04"). */
+  item: string;
+  descricao: string;
+  exigeObra: boolean;
+  /** Só no detalhe: os NBS ligados ao subitem. */
+  nbs?: { codigo: string; descricao: string }[];
+}

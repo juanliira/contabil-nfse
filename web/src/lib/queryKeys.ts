@@ -28,6 +28,10 @@ export const queryKeys = {
     atividades: (contaId: string, id: number) => ["conta", contaId, "empresas", "detalhe", id, "atividades"] as const,
     textos: (contaId: string, id: number) => ["conta", contaId, "empresas", "detalhe", id, "textos"] as const,
   },
+  catalogo: {
+    busca: (contaId: string, termo: string) => ["conta", contaId, "catalogo", "busca", termo] as const,
+    servico: (contaId: string, codigo: string) => ["conta", contaId, "catalogo", "servico", codigo] as const,
+  },
   notas: {
     todos: (contaId: string) => ["conta", contaId, "notas"] as const,
     lista: (contaId: string, filtros: FiltrosNotas) => ["conta", contaId, "notas", "lista", filtros] as const,

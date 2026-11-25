@@ -27,6 +27,7 @@ use App\Services\Empresa\Contracts\EmpresaServiceInterface;
 use App\Services\Empresa\Contracts\TextoDescricaoServiceInterface;
 use App\Services\Empresa\EmpresaService;
 use App\Services\Empresa\TextoDescricaoService;
+use App\Services\Fiscal\CatalogoFiscal;
 use Illuminate\Support\ServiceProvider;
 
 class EmpresaServiceProvider extends ServiceProvider
@@ -45,6 +46,8 @@ class EmpresaServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(MunicipiosIbgeInterface::class, IbgeMunicipios::class);
+        // Catálogo fiscal oficial (Etapa 4B): lido uma vez por processo.
+        $this->app->singleton(CatalogoFiscal::class);
 
         $this->app->bind(ConsultaCnpjInterface::class, function ($app): ConsultaCnpjInterface {
             $nomes = array_filter(array_map('trim', explode(',', (string) config('services.consulta_cnpj.provedor'))));

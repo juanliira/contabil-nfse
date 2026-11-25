@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Empresa;
 
+use App\Services\Fiscal\CatalogoFiscal;
 use Illuminate\Foundation\Http\FormRequest;
 use Spatie\LaravelData\Data;
 
@@ -20,7 +21,9 @@ class SalvarAtividadeData extends Data
     public static function fromRequest(FormRequest $request): self
     {
         $digitos = fn ($v): ?string => ($d = preg_replace('/\D/', '', (string) $v)) !== '' ? $d : null;
-        $item = $digitos($request->validated('itemListaServico')) ?? '';
+        // O item vem do catálogo pelo código (a validação já garantiu que existe).
+        $codigo = $digitos($request->validated('codigoTributacaoNacional')) ?? '';
+        $item = str_replace('.', '', (string) (app(CatalogoFiscal::class)->servico($codigo)['item'] ?? ''));
 
         return new self(
             codigoTributacaoNacional: $digitos($request->validated('codigoTributacaoNacional')) ?? '',

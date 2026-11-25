@@ -28,9 +28,11 @@ test("dono cadastra empresa, a atividade e vê as pendências diminuírem", asyn
   await expect(pendencias).toContainText("Informe o anexo do Simples Nacional");
 
   await page.getByRole("button", { name: "Nova atividade" }).click();
-  await page.getByLabel("Descrição do serviço").fill("Desenvolvimento de software");
-  await page.getByLabel("Código de tributação nacional").fill("01.04.01");
-  await page.getByLabel("Item da lista (LC 116)").fill("01.04");
+  // Etapa 4B: o serviço vem da lista nacional, buscado pelo nome (ninguém digita código).
+  await page.getByRole("combobox", { name: "Serviço (lista nacional da NFS-e)" }).fill("programas de computador");
+  await page.getByRole("option").filter({ hasText: "01.04.01" }).click();
+  await expect(page.getByText("01.04.01 · item 01.04")).toBeVisible();
+  await page.getByLabel("Descrição da atividade").fill("Desenvolvimento de software");
   await page.getByRole("button", { name: "Salvar" }).click();
 
   await expect(page.getByRole("list", { name: "Atividades" })).toContainText("Desenvolvimento de software");

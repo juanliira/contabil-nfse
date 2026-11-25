@@ -27,7 +27,8 @@ export interface DadosEmpresa {
 
 export interface DadosAtividade {
   codigoTributacaoNacional: string;
-  itemListaServico: string;
+  /** Opcional: a API tira o item do próprio código (catálogo oficial). */
+  itemListaServico?: string;
   cnae?: string | null;
   nbs?: string | null;
   descricao: string;

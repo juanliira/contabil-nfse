@@ -69,9 +69,10 @@ class AtividadeTextoTest extends TestCase
         $outra = $this->criarEmpresa($dono);
         Sanctum::actingAs($dono);
 
+        // O item da LC 116 sai do código (Etapa 4B): só o código é conferido.
         $this->postJson($this->urlEmpresa($empresa, '/atividades'), $this->atividade(['codigoTributacaoNacional' => '123', 'itemListaServico' => 'abc']))
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['codigoTributacaoNacional', 'itemListaServico'], 'erro.detalhes');
+            ->assertJsonValidationErrors(['codigoTributacaoNacional'], 'erro.detalhes');
 
         $daOutra = $this->postJson($this->urlEmpresa($outra, '/atividades'), $this->atividade())->json('payload.id');
         $this->putJson($this->urlEmpresa($empresa, "/atividades/{$daOutra}"), $this->atividade())->assertNotFound();

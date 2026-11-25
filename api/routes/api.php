@@ -9,6 +9,7 @@ use App\Http\Controllers\Empresa\AtividadeController;
 use App\Http\Controllers\Empresa\CertificadoController;
 use App\Http\Controllers\Empresa\EmpresaController;
 use App\Http\Controllers\Empresa\TextoDescricaoController;
+use App\Http\Controllers\Fiscal\CatalogoFiscalController;
 use App\Http\Controllers\Midia\MidiaController;
 use App\Http\Controllers\Nota\NotaFiscalController;
 use App\Http\Controllers\Nota\ResumoNotasController;
@@ -108,6 +109,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             Route::get('/empresas/consulta-cnpj/{cnpj}', [EmpresaController::class, 'consultarCnpj'])
                 ->where('cnpj', '[0-9]{14}')
                 ->middleware(['permissao:'.P::EMPRESAS_GERENCIAR->value, 'throttle:20,1']);
+
+            // Catálogo fiscal oficial (Etapa 4B): quem configura empresas busca o serviço pelo nome.
+            Route::get('/catalogo/servicos', [CatalogoFiscalController::class, 'servicos'])
+                ->middleware('permissao:'.P::EMPRESAS_GERENCIAR->value);
+            Route::get('/catalogo/servicos/{codigo}', [CatalogoFiscalController::class, 'servicoComNbs'])->where('codigo', '[0-9]{6}')
+                ->middleware('permissao:'.P::EMPRESAS_GERENCIAR->value);
 
             // T4: notas de todas as empresas que a pessoa vê (o recorte é do service).
             Route::get('/notas', [NotaFiscalController::class, 'indexConta'])
