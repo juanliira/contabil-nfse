@@ -104,6 +104,10 @@ readonly class EmpresaService implements EmpresaServiceInterface
             $pendencias[] = ['codigo' => 'SEM_MUNICIPIO', 'mensagem' => 'Informe o município (código IBGE).'];
         }
 
+        if ($empresa->emissor_nacional === false) {
+            $pendencias[] = ['codigo' => 'MUNICIPIO_FORA_EMISSOR_NACIONAL', 'mensagem' => 'O município da empresa ainda não emite pelo padrão nacional da NFS-e (Emissor Nacional).'];
+        }
+
         if ($empresa->anexo_simples === null) {
             $pendencias[] = ['codigo' => 'SEM_ANEXO', 'mensagem' => 'Informe o anexo do Simples Nacional.'];
         }

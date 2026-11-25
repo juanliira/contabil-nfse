@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Nota\Contracts;
+
+use App\Data\Nota\EmitirNotaData;
+use App\Exceptions\Nota\DadosNotaInvalidosException;
+use App\Exceptions\Nota\EmpresaNaoPodeEmitirException;
+use App\Exceptions\Nota\NotaNaoEncontradaException;
+use App\Models\Empresa;
+use App\Models\NotaFiscal;
+use App\Models\Tomador;
+use App\Models\User;
+use App\Services\Fiscal\EstimativaImposto;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+
+/** Notas fiscais do lado do pedido (ESPECIFICACAO M4, §7). O envio é do EnvioNotaService. */
+interface NotaFiscalServiceInterface
+{
+    /**
+     * Cria a nota em `processando` e põe na fila. A mesma referência devolve a nota já criada (RN3).
+     *
+     * @return array{nota: NotaFiscal, criada: bool}
+     *
+     * @throws EmpresaNaoPodeEmitirException
+     * @throws DadosNotaInvalidosException
+     */
+    public function emitir(User $autor, Empresa $empresa, EmitirNotaData $dados): array;
+
+    /** @param  array{status?: ?string, de?: ?string, ate?: ?string, busca?: ?string}  $filtros */
+    public function listar(Empresa $empresa, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator;
+
+    /**
+     * @throws NotaNaoEncontradaException
+     */
+    public function buscar(Empresa $empresa, int $id): NotaFiscal;
+
+    /**
+     * XML da NFS-e autorizada, para download autenticado (sem link que circule).
+     *
+     * @return array{conteudo: string, nomeArquivo: string}
+     *
+     * @throws NotaNaoEncontradaException
+     */
+    public function xml(Empresa $empresa, int $id): array;
+
+    /** RN8 para a tela de emissão, enquanto o valor é digitado. */
+    public function estimar(Empresa $empresa, string $valor, ?CarbonImmutable $competencia): EstimativaImposto;
+
+    /** @return Collection<int, Tomador> */
+    public function tomadoresRecentes(Empresa $empresa, ?string $busca): Collection;
+}

@@ -1,0 +1,410 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Nota;
+
+use App\Enums\Permissao\PapelEnum;
+use App\Integrations\Nfse\EmissorNfseFalso;
+use App\Integrations\Nfse\EmissorNfseInterface;
+use App\Integrations\Nfse\SituacaoEmissaoEnum;
+use App\Jobs\Nota\EmitirNotaJob;
+use App\Models\Atividade;
+use App\Models\Auditoria;
+use App\Models\Certificado;
+use App\Models\Empresa;
+use App\Models\NotaFiscal;
+use App\Models\User;
+use App\Services\Certificado\Contracts\CertificadoServiceInterface;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\Concerns\CriaCertificados;
+use Tests\Concerns\CriaContas;
+use Tests\Concerns\CriaEmpresas;
+use Tests\TestCase;
+
+class EmissaoNotaTest extends TestCase
+{
+    use CriaCertificados, CriaContas, CriaEmpresas, RefreshDatabase;
+
+    private const string CNPJ = '11222333000181';
+
+    private const string CNPJ_TOMADOR = '11444777000161';
+
+    private User $dono;
+
+    private User $cliente;
+
+    private Empresa $empresa;
+
+    private Atividade $atividade;
+
+    private EmissorNfseFalso $emissor;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('s3');
+        $this->dono = $this->criarUsuario(PapelEnum::DONO);
+        $this->cliente = $this->criarUsuario(PapelEnum::CLIENTE, $this->dono->conta);
+        $this->empresa = $this->criarEmpresa($this->dono, ['cnpj' => self::CNPJ], cliente: $this->cliente);
+        $this->atividade = Atividade::query()->create([
+            'conta_id' => $this->empresa->conta_id, 'empresa_id' => $this->empresa->id,
+            'codigo_tributacao_nacional' => '010401', 'item_lista_servico' => '01.04', 'descricao' => 'Desenvolvimento de software', 'padrao' => true,
+        ]);
+        app(CertificadoServiceInterface::class)->enviar($this->dono, $this->empresa, $this->arquivoPfx($this->gerarPfx(self::CNPJ, 'senha-a1')), 'senha-a1');
+        $this->emissor = $this->app->make(EmissorNfseInterface::class);
+    }
+
+    /** @param  array<string, mixed>  $extra */
+    private function emitir(User $quem, array $extra = [], ?Empresa $empresa = null)
+    {
+        $this->actingAs($quem);
+
+        return $this->postJson($this->urlEmpresa($empresa ?? $this->empresa, '/notas'), [
+            'referencia' => (string) Str::uuid(),
+            'tomador' => ['documento' => '11.444.777/0001-61', 'nome' => 'CLIENTE EXEMPLO S.A.', 'email' => 'financeiro@exemplo.invalid'],
+            'valor' => '1500.00',
+            'descricao' => 'Desenvolvimento referente a novembro',
+            ...$extra,
+        ]);
+    }
+
+    private function nota(): NotaFiscal
+    {
+        return NotaFiscal::query()->withoutGlobalScopes()->latest('id')->firstOrFail();
+    }
+
+    #[Test]
+    public function cliente_emite_e_a_nota_sai_autorizada_com_xml_e_linha_do_tempo(): void
+    {
+        $resposta = $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+
+        $this->assertSame('autorizada', $nota->status->value);
+        $this->assertNotNull($nota->chave_acesso);
+        $this->assertNotNull($nota->numero_nfse);
+        $this->assertSame($this->cliente->id, $nota->emitida_por);
+        Storage::disk('s3')->assertExists($nota->xml_caminho);
+        $this->assertSame(['criada', 'enviada', 'autorizada'], $nota->eventos()->pluck('tipo')->map->value->all());
+        $this->assertSame(2, $this->empresa->refresh()->proximo_numero_dps);
+
+        // RN8 na DPS: Anexo III sem receita nos 12 meses = 6% (pTotTribSN).
+        $this->assertSame('90.00', (string) $nota->imposto_estimado);
+        $this->assertStringContainsString('<pTotTribSN>6.00</pTotTribSN>', $this->emissor->enviadas[0]);
+        $this->assertStringContainsString('<CNPJ>'.self::CNPJ_TOMADOR.'</CNPJ>', $this->emissor->enviadas[0]);
+        $this->assertSame('processando', $resposta->json('payload.status'));
+
+        $this->assertSame(1, Auditoria::query()->withoutGlobalScopes()->where('event', 'nota_status_alterado')->count());
+    }
+
+    #[Test]
+    public function mesma_referencia_devolve_a_mesma_nota_sem_novo_envio_nem_numero(): void
+    {
+        $referencia = (string) Str::uuid();
+        $primeira = $this->emitir($this->cliente, ['referencia' => $referencia])->assertCreated();
+        // Duplo clique, ou o mesmo pedido repetido depois de uma queda de rede.
+        $segunda = $this->emitir($this->cliente, ['referencia' => $referencia, 'valor' => '9999.00'])->assertOk();
+
+        $this->assertSame($primeira->json('payload.id'), $segunda->json('payload.id'));
+        $this->assertSame('1500.00', $segunda->json('payload.valorServico'));
+        $this->assertCount(1, $this->emissor->enviadas);
+        $this->assertSame(1, NotaFiscal::query()->withoutGlobalScopes()->count());
+        $this->assertSame(2, $this->empresa->refresh()->proximo_numero_dps);
+    }
+
+    #[Test]
+    public function o_banco_recusa_duas_notas_com_a_mesma_referencia_ou_o_mesmo_numero(): void
+    {
+        $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        NotaFiscal::query()->withoutGlobalScopes()->create([...$nota->getAttributes(), 'id' => null, 'referencia' => 'outra']);
+    }
+
+    #[Test]
+    public function timeout_deixa_incerta_e_a_consulta_acha_a_nota_sem_reenviar(): void
+    {
+        $this->emissor->cenario = SituacaoEmissaoEnum::INCERTA;
+
+        $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+        $this->assertSame('incerta', $nota->status->value);
+        $this->assertNotNull($nota->proxima_consulta_em);
+
+        $this->travelTo(now()->addMinutes(2));
+        $this->artisan('notas:consultar-incertas')->assertSuccessful();
+
+        $nota->refresh();
+        $this->assertSame('autorizada', $nota->status->value);
+        $this->assertNotNull($nota->xml_caminho);
+        $this->assertCount(1, $this->emissor->enviadas);
+        $this->assertContains('consultada', $nota->eventos()->pluck('tipo')->map->value->all());
+    }
+
+    #[Test]
+    public function incerta_que_nao_chegou_e_reenviada_com_o_mesmo_numero(): void
+    {
+        $this->emissor->cenario = SituacaoEmissaoEnum::INCERTA;
+        $this->emissor->incertaGeraNota = false;
+        $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+
+        $this->emissor->cenario = SituacaoEmissaoEnum::AUTORIZADA;
+        $this->travelTo(now()->addMinutes(2));
+        $this->artisan('notas:consultar-incertas')->assertSuccessful();
+
+        $nota->refresh();
+        $this->assertSame('autorizada', $nota->status->value);
+        $this->assertCount(2, $this->emissor->enviadas);
+        // O mesmo Id de DPS nas duas tentativas: se a primeira tivesse chegado, a Sefin recusaria a segunda (E0014).
+        $this->assertSame(2, substr_count(implode('', $this->emissor->enviadas), 'Id="'.$nota->id_dps.'"'));
+        $this->assertSame(2, $this->empresa->refresh()->proximo_numero_dps);
+        $this->assertContains('reenvio', $nota->eventos()->pluck('tipo')->map->value->all());
+    }
+
+    #[Test]
+    public function sem_resposta_na_consulta_espera_mais_e_nunca_reenvia_as_cegas(): void
+    {
+        $this->emissor->cenario = SituacaoEmissaoEnum::INCERTA;
+        $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+        $primeira = $nota->proxima_consulta_em;
+
+        // Certificado some: a consulta não acontece, a nota continua incerta e a espera cresce.
+        Certificado::query()->withoutGlobalScopes()->update(['ativo' => false]);
+        $this->travelTo(now()->addMinutes(2));
+        $this->artisan('notas:consultar-incertas')->assertSuccessful();
+
+        $nota->refresh();
+        $this->assertSame('incerta', $nota->status->value);
+        $this->assertSame(1, $nota->tentativas_consulta);
+        $this->assertTrue($nota->proxima_consulta_em->greaterThan($primeira));
+        $this->assertCount(1, $this->emissor->enviadas);
+    }
+
+    #[Test]
+    public function envio_interrompido_vira_incerta_em_vez_de_reenviar(): void
+    {
+        $this->emissor->cenario = SituacaoEmissaoEnum::INCERTA;
+        $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+        // Simula o worker que caiu depois de marcar o envio e antes de gravar a resposta.
+        NotaFiscal::query()->withoutGlobalScopes()->whereKey($nota->id)->update(['status' => 'processando']);
+
+        EmitirNotaJob::dispatchSync($nota->id);
+
+        $this->assertSame('incerta', $nota->refresh()->status->value);
+        $this->assertCount(1, $this->emissor->enviadas);
+    }
+
+    #[Test]
+    public function nota_parada_em_processando_volta_para_a_fila(): void
+    {
+        // Job perdido antes de enviar (worker morto): sem enviada_em.
+        Queue::fake();
+        $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+        Queue::assertPushed(EmitirNotaJob::class, 1);
+
+        $this->travelTo(now()->addMinutes(3));
+        $this->artisan('notas:consultar-incertas');
+        Queue::assertPushed(EmitirNotaJob::class, 1);
+
+        $this->travelTo(now()->addMinutes(3));
+        $this->artisan('notas:consultar-incertas')->expectsOutputToContain('Notas paradas retomadas: 1.');
+        Queue::assertPushed(EmitirNotaJob::class, 2);
+        $this->assertSame('processando', $nota->refresh()->status->value);
+    }
+
+    #[Test]
+    public function rejeitada_guarda_o_codigo_e_a_mensagem_da_sefin(): void
+    {
+        $this->emissor->cenario = SituacaoEmissaoEnum::REJEITADA;
+
+        $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+
+        $this->assertSame('rejeitada', $nota->status->value);
+        $this->assertSame('E0166', $nota->rejeicao_codigo);
+        $this->assertStringContainsString('Simples Nacional', (string) $nota->rejeicao_mensagem);
+        $this->getJson($this->urlEmpresa($this->empresa, "/notas/{$nota->id}"))
+            ->assertOk()->assertJsonPath('payload.rejeicao.codigo', 'E0166');
+    }
+
+    #[Test]
+    public function municipio_fora_do_emissor_nacional_nao_envia_e_vira_pendencia(): void
+    {
+        $this->emissor->aderenteEmissorNacional = 0;
+
+        $this->emitir($this->cliente)->assertCreated();
+
+        $this->assertSame('MUNICIPIO_FORA_EMISSOR_NACIONAL', $this->nota()->rejeicao_codigo);
+        $this->assertSame([], $this->emissor->enviadas);
+        $this->assertFalse($this->empresa->refresh()->emissor_nacional);
+        $this->emitir($this->cliente)->assertStatus(422)->assertJsonPath('erro.codigo', 'EMPRESA_NAO_PODE_EMITIR');
+    }
+
+    #[Test]
+    public function empresa_sem_certificado_nao_emite_e_diz_o_que_falta(): void
+    {
+        Certificado::query()->withoutGlobalScopes()->delete();
+
+        $this->emitir($this->cliente)->assertStatus(422)
+            ->assertJsonPath('erro.codigo', 'EMPRESA_NAO_PODE_EMITIR')
+            ->assertJsonFragment(['mensagem' => 'A empresa ainda não pode emitir: Falta o certificado digital A1 (enviado pelo escritório).']);
+        $this->assertSame(0, NotaFiscal::query()->withoutGlobalScopes()->count());
+        $this->assertSame(1, $this->empresa->refresh()->proximo_numero_dps);
+    }
+
+    #[Test]
+    public function recorte_cliente_de_outra_empresa_e_outra_conta_recebem_404(): void
+    {
+        $outroCliente = $this->criarUsuario(PapelEnum::CLIENTE, $this->dono->conta);
+        $this->emitir($outroCliente)->assertNotFound();
+
+        $outroDono = $this->criarUsuario(PapelEnum::DONO);
+        $this->actingAs($outroDono);
+        $this->postJson("/api/conta/{$outroDono->conta->external_id}/empresas/{$this->empresa->id}/notas", [
+            'referencia' => 'x', 'valor' => '10.00', 'descricao' => 'Teste',
+        ])->assertNotFound();
+
+        $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+        $this->actingAs($outroCliente);
+        $this->getJson($this->urlEmpresa($this->empresa, "/notas/{$nota->id}"))->assertNotFound();
+        $this->getJson($this->urlEmpresa($this->empresa, "/notas/{$nota->id}/xml"))->assertNotFound();
+    }
+
+    #[Test]
+    public function regras_da_sefin_sao_conferidas_antes_de_gastar_numero(): void
+    {
+        $this->emitir($this->cliente, ['issRetido' => true])->assertStatus(422)->assertJsonPath('erro.codigo', 'DADOS_NOTA_INVALIDOS');
+
+        $this->atividade->update(['codigo_tributacao_nacional' => '070202', 'item_lista_servico' => '07.02']);
+        $this->emitir($this->cliente)->assertStatus(422)->assertJsonFragment(['mensagem' => 'Serviço de construção: informe o CNO ou o endereço da obra (regra E0370 da Sefin).']);
+
+        $this->assertSame(1, $this->empresa->refresh()->proximo_numero_dps);
+
+        $this->emitir($this->cliente, ['obra' => ['cno' => '12.345.67890/12']])->assertCreated();
+        $this->assertStringContainsString('<obra><cObra>123456789012</cObra></obra>', $this->emissor->enviadas[0]);
+    }
+
+    #[Test]
+    public function validacao_dos_campos(): void
+    {
+        $this->emitir($this->cliente, ['valor' => '0'])->assertStatus(422)->assertJsonValidationErrors('valor', 'erro.detalhes');
+        $this->emitir($this->cliente, ['valor' => '12,50'])->assertStatus(422)->assertJsonValidationErrors('valor', 'erro.detalhes');
+        $this->emitir($this->cliente, ['competencia' => now()->addMonth()->toDateString()])->assertStatus(422)->assertJsonValidationErrors('competencia', 'erro.detalhes');
+        $this->emitir($this->cliente, ['tomador' => ['documento' => '11.111.111/1111-11', 'nome' => 'X']])->assertStatus(422)->assertJsonValidationErrors('tomador.documento', 'erro.detalhes');
+        $this->emitir($this->cliente, ['descricao' => '   '])->assertStatus(422);
+    }
+
+    #[Test]
+    public function sem_tomador_e_com_cpf(): void
+    {
+        $this->emitir($this->cliente, ['tomador' => null])->assertCreated();
+        $this->assertStringNotContainsString('<toma>', $this->emissor->enviadas[0]);
+
+        $this->emitir($this->cliente, ['tomador' => ['documento' => '529.982.247-25', 'nome' => 'MARIA EXEMPLO']])->assertCreated();
+        $this->assertStringContainsString('<CPF>52998224725</CPF>', $this->emissor->enviadas[1]);
+    }
+
+    #[Test]
+    public function copia_fiscal_nao_muda_quando_a_atividade_muda_depois(): void
+    {
+        $this->emitir($this->cliente)->assertCreated();
+        $this->atividade->update(['descricao' => 'Outra descrição']);
+
+        $this->getJson($this->urlEmpresa($this->empresa, "/notas/{$this->nota()->id}"))
+            ->assertJsonPath('payload.atividade.descricao', 'Desenvolvimento de software');
+    }
+
+    #[Test]
+    public function lista_filtra_e_busca(): void
+    {
+        $this->emitir($this->cliente)->assertCreated();
+        $this->emissor->cenario = SituacaoEmissaoEnum::REJEITADA;
+        $this->emitir($this->cliente, ['tomador' => ['documento' => '529.982.247-25', 'nome' => 'MARIA EXEMPLO']])->assertCreated();
+
+        $url = $this->urlEmpresa($this->empresa, '/notas');
+        $this->getJson($url)->assertOk()->assertJsonCount(2, 'payload');
+        $this->getJson($url.'?status=rejeitada')->assertJsonCount(1, 'payload')->assertJsonPath('payload.0.tomador.nome', 'MARIA EXEMPLO');
+        $this->getJson($url.'?busca=cliente exemplo')->assertJsonCount(1, 'payload');
+        $this->getJson($url.'?busca=529.982')->assertJsonCount(1, 'payload');
+    }
+
+    #[Test]
+    public function xml_baixa_autenticado_e_sem_cache(): void
+    {
+        $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+
+        $resposta = $this->get($this->urlEmpresa($this->empresa, "/notas/{$nota->id}/xml"))->assertOk();
+
+        $this->assertStringContainsString($nota->chave_acesso, $resposta->getContent());
+        $this->assertStringContainsString('no-store', (string) $resposta->headers->get('Cache-Control'));
+        $this->assertStringContainsString('attachment', (string) $resposta->headers->get('Content-Disposition'));
+        $this->assertArrayNotHasKey('xmlCaminho', $this->getJson($this->urlEmpresa($this->empresa, "/notas/{$nota->id}"))->json('payload'));
+    }
+
+    #[Test]
+    public function estimativa_e_tomadores_recentes_com_a_ultima_nota(): void
+    {
+        $this->actingAs($this->cliente);
+        $this->getJson($this->urlEmpresa($this->empresa, '/notas/estimativa?valor=1000.00'))
+            ->assertOk()->assertJsonPath('payload.impostoEstimado', '60.00')->assertJsonPath('payload.aliquotaEfetiva', '6.0000');
+
+        $this->emitir($this->cliente)->assertCreated();
+        $this->getJson($this->urlEmpresa($this->empresa, '/tomadores'))
+            ->assertOk()
+            ->assertJsonPath('payload.0.documento', self::CNPJ_TOMADOR)
+            ->assertJsonPath('payload.0.ultimaNota.valorServico', '1500.00')
+            ->assertJsonPath('payload.0.ultimaNota.descricao', 'Desenvolvimento referente a novembro');
+    }
+
+    #[Test]
+    public function erro_de_banco_nao_poe_o_sql_com_os_valores_no_log(): void
+    {
+        $mensagens = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $m) use (&$mensagens): void {
+            $mensagens[] = $m->message.json_encode($m->context);
+        });
+
+        try {
+            NotaFiscal::query()->withoutGlobalScopes()->insert(['descricao' => 'DADO SIGILOSO DO TOMADOR']);
+        } catch (QueryException $e) {
+            report($e);
+        }
+
+        $log = implode("\n", $mensagens);
+        $this->assertStringContainsString('[Banco] falha na consulta', $log);
+        $this->assertStringNotContainsString('SIGILOSO', $log);
+    }
+
+    #[Test]
+    public function log_nao_leva_tomador_valor_nem_xml(): void
+    {
+        $mensagens = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $m) use (&$mensagens): void {
+            $mensagens[] = $m->message.json_encode($m->context);
+        });
+
+        $this->emitir($this->cliente)->assertCreated();
+        $this->emissor->cenario = SituacaoEmissaoEnum::REJEITADA;
+        $this->emitir($this->cliente)->assertCreated();
+
+        $log = implode("\n", $mensagens);
+        foreach ([self::CNPJ_TOMADOR, 'CLIENTE EXEMPLO', '1500', 'financeiro@', '<NFSe', 'Desenvolvimento referente'] as $proibido) {
+            $this->assertStringNotContainsString($proibido, $log);
+        }
+    }
+}

@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 use OwenIt\Auditing\Contracts\Auditable;
 
 /**
@@ -38,6 +39,8 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property AmbienteEmissaoEnum $ambiente_emissao
  * @property list<string> $emails_padrao
  * @property bool $ativa
+ * @property ?bool $emissor_nacional D15: resposta do convênio no ADN; null = não consultado
+ * @property ?Carbon $emissor_nacional_consultado_em
  */
 class Empresa extends Model implements Auditable
 {
@@ -66,7 +69,7 @@ class Empresa extends Model implements Auditable
     ];
 
     /** A numeração da DPS só muda pela emissão (RN2), nunca por formulário. */
-    protected array $auditExclude = ['proximo_numero_dps'];
+    protected array $auditExclude = ['proximo_numero_dps', 'emissor_nacional_consultado_em'];
 
     protected function casts(): array
     {
@@ -79,6 +82,8 @@ class Empresa extends Model implements Auditable
             'ambiente_emissao' => AmbienteEmissaoEnum::class,
             'emails_padrao' => 'array',
             'ativa' => 'boolean',
+            'emissor_nacional' => 'boolean',
+            'emissor_nacional_consultado_em' => 'datetime',
         ];
     }
 
@@ -100,6 +105,11 @@ class Empresa extends Model implements Auditable
     public function textos(): HasMany
     {
         return $this->hasMany(TextoDescricao::class);
+    }
+
+    public function notas(): HasMany
+    {
+        return $this->hasMany(NotaFiscal::class);
     }
 
     public function certificadoAtivo(): HasOne

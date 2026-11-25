@@ -9,7 +9,9 @@ export type Permissao =
   | "empresas.gerenciar"
   | "textos.gerenciar"
   | "certificado.gerenciar"
-  | "certificado.revelar";
+  | "certificado.revelar"
+  | "notas.ver"
+  | "notas.emitir";
 
 /** Papéis do MVP (espelha `App\Enums\Permissao\PapelEnum`). */
 export type Papel = "dono" | "equipe" | "cliente";
@@ -126,7 +128,8 @@ export type AcaoAuditoria =
   | "codigos_recuperacao_gerados"
   | "certificado_senha_revelada"
   | "certificado_baixado"
-  | "certificado_usado";
+  | "certificado_usado"
+  | "nota_status_alterado";
 
 /** Registro do log já traduzido pela API (rótulos, enums e datas formatados). */
 export interface RegistroAuditoria {

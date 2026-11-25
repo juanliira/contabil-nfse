@@ -1,0 +1,211 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Nota;
+
+use App\Data\Nota\EmitirNotaData;
+use App\Enums\Empresa\AnexoSimplesEnum;
+use App\Enums\Nota\StatusNotaEnum;
+use App\Enums\Nota\TipoEventoNotaEnum;
+use App\Enums\Nota\TipoTomadorEnum;
+use App\Exceptions\Nota\DadosNotaInvalidosException;
+use App\Exceptions\Nota\EmpresaNaoPodeEmitirException;
+use App\Exceptions\Nota\NotaNaoEncontradaException;
+use App\Jobs\Nota\EmitirNotaJob;
+use App\Models\Atividade;
+use App\Models\Empresa;
+use App\Models\NotaFiscal;
+use App\Models\User;
+use App\Repositories\Empresa\Contracts\EmpresaRepositoryInterface;
+use App\Repositories\Nota\Contracts\NotaFiscalRepositoryInterface;
+use App\Repositories\Nota\Contracts\TomadorRepositoryInterface;
+use App\Services\Empresa\Contracts\EmpresaServiceInterface;
+use App\Services\Fiscal\CalculadoraSimples;
+use App\Services\Fiscal\EstimativaImposto;
+use App\Services\Midia\MidiaService;
+use App\Services\Nfse\Dps\IdentificadorDps;
+use App\Services\Nota\Contracts\NotaFiscalServiceInterface;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+readonly class NotaFiscalService implements NotaFiscalServiceInterface
+{
+    public function __construct(
+        private NotaFiscalRepositoryInterface $notas,
+        private TomadorRepositoryInterface $tomadores,
+        private EmpresaRepositoryInterface $empresas,
+        private EmpresaServiceInterface $empresaService,
+        private ReceitaBrutaService $receita,
+        private CalculadoraSimples $calculadora,
+    ) {}
+
+    public function emitir(User $autor, Empresa $empresa, EmitirNotaData $dados): array
+    {
+        if (($existente = $this->notas->porReferencia($empresa, $dados->referencia)) !== null) {
+            return ['nota' => $existente, 'criada' => false];
+        }
+
+        $this->exigirConfiguracao($empresa);
+        $atividade = $this->atividade($empresa, $dados->atividadeId);
+        $this->validarRegrasDaSefin($atividade, $dados);
+        $estimativa = $this->estimar($empresa, $dados->valor, $dados->competencia);
+
+        try {
+            $nota = DB::transaction(fn (): NotaFiscal => $this->criar($autor, $empresa, $atividade, $dados, $estimativa));
+        } catch (UniqueConstraintViolationException $e) {
+            // Duplo clique simultâneo: a outra requisição venceu no índice único (RN3).
+            $vencedora = $this->notas->porReferencia($empresa, $dados->referencia);
+            if ($vencedora === null) {
+                throw $e;
+            }
+
+            return ['nota' => $vencedora, 'criada' => false];
+        }
+
+        return ['nota' => $nota, 'criada' => true];
+    }
+
+    public function listar(Empresa $empresa, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator
+    {
+        return $this->notas->listar($empresa, $filtros, $pagina, $porPagina);
+    }
+
+    public function buscar(Empresa $empresa, int $id): NotaFiscal
+    {
+        return $this->notas->buscarDaEmpresa($empresa, $id)->load(['eventos.autor']);
+    }
+
+    public function xml(Empresa $empresa, int $id): array
+    {
+        $nota = $this->notas->buscarDaEmpresa($empresa, $id);
+        $conteudo = $nota->xml_caminho !== null ? Storage::disk(MidiaService::disco())->get($nota->xml_caminho) : null;
+
+        if ($conteudo === null) {
+            throw new NotaNaoEncontradaException;
+        }
+
+        return ['conteudo' => $conteudo, 'nomeArquivo' => 'nfse-'.($nota->numero_nfse ?? $nota->chave_acesso).'.xml'];
+    }
+
+    public function estimar(Empresa $empresa, string $valor, ?CarbonImmutable $competencia): EstimativaImposto
+    {
+        $competencia ??= CarbonImmutable::now((string) config('app.timezone'));
+
+        return $this->calculadora->estimar(
+            $empresa->anexo_simples ?? AnexoSimplesEnum::III,
+            $this->receita->dozeMeses($empresa, $competencia),
+            $valor,
+            $competencia,
+        );
+    }
+
+    public function tomadoresRecentes(Empresa $empresa, ?string $busca): Collection
+    {
+        $tomadores = $this->tomadores->recentes($empresa, $busca, 8);
+        $ultimas = $this->notas->ultimaPorTomador($empresa, $tomadores->pluck('id')->all());
+
+        return $tomadores->each(fn ($t) => $t->setRelation('ultimaNota', $ultimas->get($t->id)));
+    }
+
+    private function criar(User $autor, Empresa $empresa, Atividade $atividade, EmitirNotaData $dados, EstimativaImposto $estimativa): NotaFiscal
+    {
+        // RN2: a linha da empresa fica travada até o commit; o número sai junto com a nota.
+        ['serie' => $serie, 'numero' => $numero] = $this->empresas->reservarNumeroDps($empresa);
+        $tomador = $dados->tomador === null ? null : $this->tomadores->salvarUso($empresa, [
+            'tipo' => TipoTomadorEnum::doDocumento($dados->tomador['documento'])->value,
+            ...$dados->tomador,
+        ]);
+
+        $nota = $this->notas->criar([
+            'conta_id' => $empresa->conta_id,
+            'empresa_id' => $empresa->id,
+            'tomador_id' => $tomador?->id,
+            'atividade_id' => $atividade->id,
+            'referencia' => $dados->referencia,
+            'status' => StatusNotaEnum::PROCESSANDO,
+            'ambiente' => $empresa->ambiente_emissao,
+            'serie_dps' => $serie,
+            'numero_dps' => $numero,
+            'id_dps' => IdentificadorDps::de((string) $empresa->municipio_ibge, $empresa->cnpj, $serie, $numero),
+            'competencia' => $dados->competencia->toDateString(),
+            'valor_servico' => $dados->valor,
+            'descricao' => $dados->descricao,
+            'iss_retido' => $dados->issRetido,
+            'aliquota_efetiva' => $estimativa->aliquotaEfetiva,
+            'imposto_estimado' => $estimativa->imposto,
+            'dados_fiscais' => $this->dadosFiscais($empresa, $atividade, $estimativa, $dados->obra),
+            'tomador_snapshot' => $dados->tomador === null ? null : ['tipo' => $tomador->tipo->value, ...$dados->tomador],
+            'emitida_por' => $autor->id,
+        ]);
+
+        $this->notas->registrarEvento($nota, TipoEventoNotaEnum::CRIADA, null, StatusNotaEnum::PROCESSANDO, userId: $autor->id);
+        EmitirNotaJob::dispatch($nota->id)->afterCommit();
+
+        return $nota;
+    }
+
+    /**
+     * Cópia de tudo que vai para a DPS e para a estimativa (RN9).
+     *
+     * @param  ?array<string, mixed>  $obra
+     * @return array<string, mixed>
+     */
+    private function dadosFiscais(Empresa $empresa, Atividade $atividade, EstimativaImposto $estimativa, ?array $obra): array
+    {
+        return [
+            'cnpj_prestador' => $empresa->cnpj,
+            'inscricao_municipal' => $empresa->inscricao_municipal,
+            'municipio_emissor' => $empresa->municipio_ibge,
+            'municipio_prestacao' => $empresa->municipio_ibge,
+            'codigo_tributacao_nacional' => $atividade->codigo_tributacao_nacional,
+            'item_lista_servico' => $atividade->item_lista_servico,
+            'codigo_nbs' => $atividade->nbs,
+            'atividade_descricao' => $atividade->descricao,
+            'anexo' => $estimativa->anexo,
+            'faixa' => $estimativa->faixa,
+            'rbt12' => $estimativa->receitaBruta12Meses,
+            'aliquota_nominal' => $estimativa->aliquotaNominal,
+            'percentual_tributos_dps' => $estimativa->percentualParaDps(),
+            'partilha' => $estimativa->partilha,
+            'cpp_fora_do_das' => $estimativa->cppForaDoDas,
+            'obra' => $obra,
+        ];
+    }
+
+    private function exigirConfiguracao(Empresa $empresa): void
+    {
+        $pendencias = array_column($this->empresaService->pendencias($empresa), 'mensagem');
+        if (!$empresa->ativa) {
+            $pendencias[] = 'A empresa está desativada.';
+        }
+
+        if ($pendencias !== []) {
+            throw new EmpresaNaoPodeEmitirException($pendencias);
+        }
+    }
+
+    private function atividade(Empresa $empresa, ?int $id): Atividade
+    {
+        $consulta = $empresa->atividades();
+        $atividade = $id !== null ? $consulta->whereKey($id)->first() : $consulta->orderByDesc('padrao')->orderBy('id')->first();
+
+        return $atividade ?? throw new DadosNotaInvalidosException('Atividade não encontrada nesta empresa.');
+    }
+
+    /** Regras que a Sefin recusaria: melhor dizer antes, em português, do que gastar um número. */
+    private function validarRegrasDaSefin(Atividade $atividade, EmitirNotaData $dados): void
+    {
+        if ($dados->issRetido && ($dados->tomador === null || $dados->tomador['endereco'] === null)) {
+            throw new DadosNotaInvalidosException('ISS retido exige o tomador identificado e com endereço (regras E0204 e E0237 da Sefin).');
+        }
+
+        if ($dados->obra === null && in_array($atividade->codigo_tributacao_nacional, (array) config('nfse.servicos_com_obra'), true)) {
+            throw new DadosNotaInvalidosException('Serviço de construção: informe o CNO ou o endereço da obra (regra E0370 da Sefin).');
+        }
+    }
+}

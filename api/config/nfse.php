@@ -47,6 +47,17 @@ return [
     // Folga contra relógio adiantado: dhEmi depois do processamento na Sefin é rejeitada (E0008).
     'folga_dh_emissao_segundos' => 60,
 
+    // RN4: espera entre consultas de uma nota incerta (minutos). Depois da lista,
+    // de hora em hora até completar `consulta_incerta_horas` desde o envio.
+    'consulta_incerta_minutos' => [1, 2, 5, 15, 30, 60],
+    'consulta_incerta_horas' => 24,
+
+    // Nota em `processando` sem mudança há mais que isso: o job se perdeu e volta para a fila.
+    'processando_parada_minutos' => 5,
+
+    // D15: a resposta do convênio vale por esse tempo antes de consultar de novo.
+    'convenio_validade_dias' => 7,
+
     // Códigos de tributação nacional que exigem o grupo `obra` na DPS (regra E0370,
     // Anexo I v1.01 da produção restrita, 20/10/2026). Mudou a regra? Atualize aqui.
     'servicos_com_obra' => ['070201', '070202', '070401', '070501', '070502', '070601', '070602', '070701', '070801', '071701', '071901', '141403', '141404'],

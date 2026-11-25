@@ -10,6 +10,7 @@ use App\Http\Controllers\Empresa\CertificadoController;
 use App\Http\Controllers\Empresa\EmpresaController;
 use App\Http\Controllers\Empresa\TextoDescricaoController;
 use App\Http\Controllers\Midia\MidiaController;
+use App\Http\Controllers\Nota\NotaFiscalController;
 use App\Http\Controllers\Usuario\UsuarioController;
 use Illuminate\Support\Facades\Route;
 
@@ -146,6 +147,20 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
                     ->middleware(['permissao:'.P::CERTIFICADO_REVELAR->value, 'reautenticado:explicita']);
                 Route::get('/certificado/arquivo', [CertificadoController::class, 'baixar'])
                     ->middleware(['permissao:'.P::CERTIFICADO_REVELAR->value, 'reautenticado:explicita']);
+
+                // Notas (ESPECIFICACAO M4, §7.4). Emitir tem limite por pessoa contra abuso; a idempotência é a RN3.
+                Route::get('/notas', [NotaFiscalController::class, 'index'])
+                    ->middleware('permissao:'.P::NOTAS_VER->value);
+                Route::post('/notas', [NotaFiscalController::class, 'store'])
+                    ->middleware(['permissao:'.P::NOTAS_EMITIR->value, 'throttle:30,1']);
+                Route::get('/notas/estimativa', [NotaFiscalController::class, 'estimativa'])
+                    ->middleware('permissao:'.P::NOTAS_EMITIR->value);
+                Route::get('/notas/{notaId}', [NotaFiscalController::class, 'show'])->whereNumber('notaId')
+                    ->middleware('permissao:'.P::NOTAS_VER->value);
+                Route::get('/notas/{notaId}/xml', [NotaFiscalController::class, 'xml'])->whereNumber('notaId')
+                    ->middleware('permissao:'.P::NOTAS_VER->value);
+                Route::get('/tomadores', [NotaFiscalController::class, 'tomadores'])
+                    ->middleware('permissao:'.P::NOTAS_EMITIR->value);
             });
 
             // Log de auditoria: só o Dono.

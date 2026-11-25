@@ -8,6 +8,7 @@ use App\Providers\EmpresaServiceProvider;
 use App\Providers\LegalServiceProvider;
 use App\Providers\MidiaServiceProvider;
 use App\Providers\NfseServiceProvider;
+use App\Providers\NotaServiceProvider;
 use App\Providers\UsuarioServiceProvider;
 
 return [
@@ -19,5 +20,6 @@ return [
     LegalServiceProvider::class,
     MidiaServiceProvider::class,
     NfseServiceProvider::class,
+    NotaServiceProvider::class,
     UsuarioServiceProvider::class,
 ];

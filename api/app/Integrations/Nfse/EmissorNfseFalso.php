@@ -19,6 +19,9 @@ final class EmissorNfseFalso implements EmissorNfseInterface
     /** @var array<string, string> Id da DPS => chave das que "geraram" nota */
     private array $geradas = [];
 
+    /** No cenário incerta: a Sefin gerou a nota antes de a resposta se perder? */
+    public bool $incertaGeraNota = true;
+
     /** Resposta do convênio: 1 adere ao Emissor Nacional, 0 não adere. */
     public int $aderenteEmissorNacional = 1;
 
@@ -71,13 +74,18 @@ final class EmissorNfseFalso implements EmissorNfseInterface
 
     private function perderResposta(string $idDps): ResultadoEmissao
     {
-        $this->gerar($idDps);
+        if ($this->incertaGeraNota) {
+            $this->gerar($idDps);
+        }
 
         return ResultadoEmissao::incerta($idDps, 'Tempo esgotado (emissor falso).');
     }
 
     private function xmlNfse(string $chave): string
     {
-        return '<?xml version="1.0" encoding="UTF-8"?><NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS'.$chave.'"/></NFSe>';
+        $numero = (string) (int) substr($chave, -6);
+
+        return '<?xml version="1.0" encoding="UTF-8"?><NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS'.$chave.'">'
+            .'<nNFSe>'.$numero.'</nNFSe></infNFSe></NFSe>';
     }
 }

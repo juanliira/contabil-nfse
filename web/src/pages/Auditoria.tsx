@@ -43,6 +43,7 @@ const ACOES: Record<AcaoAuditoria, string> = {
   certificado_senha_revelada: "Senha do certificado vista",
   certificado_baixado: "Certificado baixado",
   certificado_usado: "Certificado usado para assinar",
+  nota_status_alterado: "Status da nota",
 };
 
 /** Usuário ainda não tem página própria: o log leva para a lista. */

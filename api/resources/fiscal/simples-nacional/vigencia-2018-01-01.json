@@ -1,0 +1,294 @@
+{
+  "vigencia_inicio": "2018-01-01",
+  "fonte": "LC 123/2006, Anexos I a V na redação da LC 155/2016 (planalto.gov.br/ccivil_03/leis/lcp/lcp155.htm), lida em 25/11/2026",
+  "observacoes": [
+    "Anexo III, 1a faixa: valor a deduzir ilegível na página; zero como em todos os anexos (na 1a faixa a alíquota efetiva é a nominal).",
+    "Anexo III, 6a faixa: ISS ilegível na página; zero, pois as demais colunas somam 100,00.",
+    "Anexo IV: a CPP (INSS patronal) não está no DAS e é recolhida à parte."
+  ],
+  "limite_receita": "4800000.00",
+  "anexos": {
+    "III": {
+      "faixas": [
+        {
+          "faixa": 1,
+          "ate": "180000.00",
+          "aliquota": "6.00",
+          "deduzir": "0.00",
+          "partilha": {
+            "irpj": "4.00",
+            "csll": "3.50",
+            "cofins": "12.82",
+            "pis": "2.78",
+            "cpp": "43.40",
+            "iss": "33.50"
+          }
+        },
+        {
+          "faixa": 2,
+          "ate": "360000.00",
+          "aliquota": "11.20",
+          "deduzir": "9360.00",
+          "partilha": {
+            "irpj": "4.00",
+            "csll": "3.50",
+            "cofins": "14.05",
+            "pis": "3.05",
+            "cpp": "43.40",
+            "iss": "32.00"
+          }
+        },
+        {
+          "faixa": 3,
+          "ate": "720000.00",
+          "aliquota": "13.50",
+          "deduzir": "17640.00",
+          "partilha": {
+            "irpj": "4.00",
+            "csll": "3.50",
+            "cofins": "13.64",
+            "pis": "2.96",
+            "cpp": "43.40",
+            "iss": "32.50"
+          }
+        },
+        {
+          "faixa": 4,
+          "ate": "1800000.00",
+          "aliquota": "16.00",
+          "deduzir": "35640.00",
+          "partilha": {
+            "irpj": "4.00",
+            "csll": "3.50",
+            "cofins": "13.64",
+            "pis": "2.96",
+            "cpp": "43.40",
+            "iss": "32.50"
+          }
+        },
+        {
+          "faixa": 5,
+          "ate": "3600000.00",
+          "aliquota": "21.00",
+          "deduzir": "125640.00",
+          "partilha": {
+            "irpj": "4.00",
+            "csll": "3.50",
+            "cofins": "12.82",
+            "pis": "2.78",
+            "cpp": "43.40",
+            "iss": "33.50"
+          }
+        },
+        {
+          "faixa": 6,
+          "ate": "4800000.00",
+          "aliquota": "33.00",
+          "deduzir": "648000.00",
+          "partilha": {
+            "irpj": "35.00",
+            "csll": "15.00",
+            "cofins": "16.03",
+            "pis": "3.47",
+            "cpp": "30.50",
+            "iss": "0.00"
+          }
+        }
+      ],
+      "iss_maximo": {
+        "faixa": 5,
+        "teto": "5.00",
+        "acima_de": "14.92537",
+        "redistribuicao": {
+          "irpj": "6.02",
+          "csll": "5.26",
+          "cofins": "19.28",
+          "pis": "4.18",
+          "cpp": "65.26"
+        }
+      }
+    },
+    "IV": {
+      "faixas": [
+        {
+          "faixa": 1,
+          "ate": "180000.00",
+          "aliquota": "4.50",
+          "deduzir": "0.00",
+          "partilha": {
+            "irpj": "18.80",
+            "csll": "15.20",
+            "cofins": "17.67",
+            "pis": "3.83",
+            "iss": "44.50"
+          }
+        },
+        {
+          "faixa": 2,
+          "ate": "360000.00",
+          "aliquota": "9.00",
+          "deduzir": "8100.00",
+          "partilha": {
+            "irpj": "19.80",
+            "csll": "15.20",
+            "cofins": "20.55",
+            "pis": "4.45",
+            "iss": "40.00"
+          }
+        },
+        {
+          "faixa": 3,
+          "ate": "720000.00",
+          "aliquota": "10.20",
+          "deduzir": "12420.00",
+          "partilha": {
+            "irpj": "20.80",
+            "csll": "15.20",
+            "cofins": "19.73",
+            "pis": "4.27",
+            "iss": "40.00"
+          }
+        },
+        {
+          "faixa": 4,
+          "ate": "1800000.00",
+          "aliquota": "14.00",
+          "deduzir": "39780.00",
+          "partilha": {
+            "irpj": "17.80",
+            "csll": "19.20",
+            "cofins": "18.90",
+            "pis": "4.10",
+            "iss": "40.00"
+          }
+        },
+        {
+          "faixa": 5,
+          "ate": "3600000.00",
+          "aliquota": "22.00",
+          "deduzir": "183780.00",
+          "partilha": {
+            "irpj": "18.80",
+            "csll": "19.20",
+            "cofins": "18.08",
+            "pis": "3.92",
+            "iss": "40.00"
+          }
+        },
+        {
+          "faixa": 6,
+          "ate": "4800000.00",
+          "aliquota": "33.00",
+          "deduzir": "828000.00",
+          "partilha": {
+            "irpj": "53.50",
+            "csll": "21.50",
+            "cofins": "20.55",
+            "pis": "4.45",
+            "iss": "0.00"
+          }
+        }
+      ],
+      "cpp_fora_do_das": true,
+      "iss_maximo": {
+        "faixa": 5,
+        "teto": "5.00",
+        "acima_de": "12.5",
+        "redistribuicao": {
+          "irpj": "31.33",
+          "csll": "32.00",
+          "cofins": "30.13",
+          "pis": "6.54"
+        }
+      }
+    },
+    "V": {
+      "faixas": [
+        {
+          "faixa": 1,
+          "ate": "180000.00",
+          "aliquota": "15.50",
+          "deduzir": "0.00",
+          "partilha": {
+            "irpj": "25.00",
+            "csll": "15.00",
+            "cofins": "14.10",
+            "pis": "3.05",
+            "cpp": "28.85",
+            "iss": "14.00"
+          }
+        },
+        {
+          "faixa": 2,
+          "ate": "360000.00",
+          "aliquota": "18.00",
+          "deduzir": "4500.00",
+          "partilha": {
+            "irpj": "23.00",
+            "csll": "15.00",
+            "cofins": "14.10",
+            "pis": "3.05",
+            "cpp": "27.85",
+            "iss": "17.00"
+          }
+        },
+        {
+          "faixa": 3,
+          "ate": "720000.00",
+          "aliquota": "19.50",
+          "deduzir": "9900.00",
+          "partilha": {
+            "irpj": "24.00",
+            "csll": "15.00",
+            "cofins": "14.92",
+            "pis": "3.23",
+            "cpp": "23.85",
+            "iss": "19.00"
+          }
+        },
+        {
+          "faixa": 4,
+          "ate": "1800000.00",
+          "aliquota": "20.50",
+          "deduzir": "17100.00",
+          "partilha": {
+            "irpj": "21.00",
+            "csll": "15.00",
+            "cofins": "15.74",
+            "pis": "3.41",
+            "cpp": "23.85",
+            "iss": "21.00"
+          }
+        },
+        {
+          "faixa": 5,
+          "ate": "3600000.00",
+          "aliquota": "23.00",
+          "deduzir": "62100.00",
+          "partilha": {
+            "irpj": "23.00",
+            "csll": "12.50",
+            "cofins": "14.10",
+            "pis": "3.05",
+            "cpp": "23.85",
+            "iss": "23.50"
+          }
+        },
+        {
+          "faixa": 6,
+          "ate": "4800000.00",
+          "aliquota": "30.50",
+          "deduzir": "540000.00",
+          "partilha": {
+            "irpj": "35.00",
+            "csll": "15.50",
+            "cofins": "16.44",
+            "pis": "3.56",
+            "cpp": "29.50",
+            "iss": "0.00"
+          }
+        }
+      ]
+    }
+  }
+}

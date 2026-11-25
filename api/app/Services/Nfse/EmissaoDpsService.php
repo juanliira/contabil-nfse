@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Nfse;
 
+use App\Enums\Empresa\AmbienteEmissaoEnum;
+use App\Exceptions\Certificado\CertificadoInvalidoException;
+use App\Exceptions\Certificado\CertificadoNaoEncontradoException;
 use App\Exceptions\Nfse\DpsInvalidaException;
 use App\Integrations\Assinatura\AssinadorXmlInterface;
 use App\Integrations\Nfse\EmissorNfseInterface;
@@ -12,6 +15,7 @@ use App\Integrations\Nfse\SituacaoConsultaDpsEnum;
 use App\Integrations\Nfse\SituacaoEmissaoEnum;
 use App\Models\Empresa;
 use App\Services\Certificado\Contracts\CertificadoServiceInterface;
+use App\Services\Certificado\CredencialCertificado;
 use App\Services\Nfse\Dps\DadosDps;
 use App\Services\Nfse\Dps\MontadorDps;
 use App\Services\Nfse\Dps\ValidadorXsd;
@@ -55,7 +59,7 @@ final readonly class EmissaoDpsService
         $resultado = $this->emissor->emitir($dps->xml, $dps->id, $dps->ambiente, $dps->credencial);
 
         return $resultado->situacao === SituacaoEmissaoEnum::DUPLICADA
-            ? $this->recuperar($dps) ?? $resultado
+            ? $this->reconciliar($dps) ?? $resultado
             : $resultado;
     }
 
@@ -75,22 +79,36 @@ final readonly class EmissaoDpsService
     /** RN4: o que a Sefin sabe desta DPS, para decidir uma nota incerta. */
     public function reconciliar(DpsAssinada $dps): ?ResultadoEmissao
     {
-        return $this->recuperar($dps);
+        return $this->recuperar($dps->id, $dps->ambiente, $dps->credencial)->resultado;
     }
 
-    private function recuperar(DpsAssinada $dps): ?ResultadoEmissao
+    /**
+     * RN4 sem a DPS em mãos (nota incerta guardada): consulta pelo Id.
+     *
+     * @throws CertificadoNaoEncontradoException
+     * @throws CertificadoInvalidoException
+     */
+    public function consultarPorId(Empresa $empresa, string $idDps, AmbienteEmissaoEnum $ambiente): ConsultaNota
     {
-        $consulta = $this->emissor->consultarDps($dps->id, $dps->ambiente, $dps->credencial);
+        return $this->recuperar($idDps, $ambiente, $this->certificados->credencialParaAssinar($empresa));
+    }
+
+    private function recuperar(string $idDps, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ConsultaNota
+    {
+        $consulta = $this->emissor->consultarDps($idDps, $ambiente, $credencial);
 
         if ($consulta->situacao !== SituacaoConsultaDpsEnum::GEROU_NFSE || $consulta->chaveAcesso === null) {
-            return null;
+            return new ConsultaNota($consulta->situacao === SituacaoConsultaDpsEnum::GEROU_NFSE ? SituacaoConsultaDpsEnum::SEM_RESPOSTA : $consulta->situacao);
         }
 
-        $nota = $this->emissor->consultarNfse($consulta->chaveAcesso, $dps->ambiente, $dps->credencial);
+        $nota = $this->emissor->consultarNfse($consulta->chaveAcesso, $ambiente, $credencial);
 
         // Sem o XML, ao menos a chave: a nota existe e não pode ser reenviada.
-        return $nota->autorizada()
-            ? new ResultadoEmissao(SituacaoEmissaoEnum::AUTORIZADA, $dps->id, $consulta->chaveAcesso, $nota->xmlNfse)
-            : new ResultadoEmissao(SituacaoEmissaoEnum::AUTORIZADA, $dps->id, $consulta->chaveAcesso);
+        return new ConsultaNota(SituacaoConsultaDpsEnum::GEROU_NFSE, new ResultadoEmissao(
+            SituacaoEmissaoEnum::AUTORIZADA,
+            $idDps,
+            $consulta->chaveAcesso,
+            $nota->autorizada() ? $nota->xmlNfse : null,
+        ));
     }
 }

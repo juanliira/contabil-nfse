@@ -8,10 +8,12 @@ use App\Http\Middleware\ExigirReautenticacao;
 use App\Http\Middleware\VerificarConta;
 use App\Http\Middleware\VerificarEmailVerificado;
 use App\Http\Middleware\VerificarPermissao;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -45,6 +47,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // Regra de negócio e "não encontrado" são respostas esperadas (4xx), não falhas:
         // sem log de erro com pilha (que, sem cuidado, carregaria argumentos como senhas).
         $exceptions->dontReport([BusinessException::class, NotFoundException::class]);
+
+        // Erro de banco carrega o SQL com os valores (tomador, valor, descrição): no log, só o código.
+        $exceptions->report(function (QueryException $e): void {
+            Log::error('[Banco] falha na consulta', ['sqlstate' => $e->errorInfo[0] ?? (string) $e->getCode(), 'conexao' => $e->getConnectionName()]);
+        })->stop();
 
         $exceptions->render(function (Throwable $ex, Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {

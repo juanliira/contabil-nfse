@@ -31,6 +31,10 @@ enum PermissoesEnum: string
     // Ver a senha e baixar o arquivo (RN12, D4): sempre com reautenticação.
     case CERTIFICADO_REVELAR = 'certificado.revelar';
 
+    // Notas (Etapa 4): os três papéis, o cliente só nas suas empresas (recorte no service).
+    case NOTAS_VER = 'notas.ver';
+    case NOTAS_EMITIR = 'notas.emitir';
+
     public function descricao(): string
     {
         return match ($this) {
@@ -44,6 +48,8 @@ enum PermissoesEnum: string
             self::TEXTOS_GERENCIAR => 'Cadastrar textos de descrição das notas',
             self::CERTIFICADO_GERENCIAR => 'Enviar e trocar o certificado digital A1',
             self::CERTIFICADO_REVELAR => 'Ver a senha e baixar o certificado digital A1',
+            self::NOTAS_VER => 'Ver notas fiscais e tomadores',
+            self::NOTAS_EMITIR => 'Emitir notas fiscais',
         };
     }
 
@@ -73,13 +79,17 @@ enum PermissoesEnum: string
                 self::TEXTOS_GERENCIAR->value,
                 self::CERTIFICADO_GERENCIAR->value,
                 self::CERTIFICADO_REVELAR->value,
+                self::NOTAS_VER->value,
+                self::NOTAS_EMITIR->value,
             ],
             // O certificado é responsabilidade do escritório (D12): o cliente só consulta,
-            // vê a senha e baixa (D4). Nota e guias chegam nas próximas etapas.
+            // vê a senha e baixa (D4). Guias chegam na Etapa 6.
             PapelEnum::CLIENTE => [
                 self::EMPRESAS_VER->value,
                 self::TEXTOS_GERENCIAR->value,
                 self::CERTIFICADO_REVELAR->value,
+                self::NOTAS_VER->value,
+                self::NOTAS_EMITIR->value,
             ],
         };
     }

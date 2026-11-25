@@ -18,6 +18,7 @@ enum AcaoAuditoriaEnum: string
     case CERTIFICADO_SENHA_REVELADA = 'certificado_senha_revelada';
     case CERTIFICADO_BAIXADO = 'certificado_baixado';
     case CERTIFICADO_USADO = 'certificado_usado';
+    case NOTA_STATUS_ALTERADO = 'nota_status_alterado';
 
     public function rotulo(): string
     {
@@ -33,6 +34,7 @@ enum AcaoAuditoriaEnum: string
             self::CERTIFICADO_SENHA_REVELADA => 'Viu a senha do certificado',
             self::CERTIFICADO_BAIXADO => 'Baixou o certificado',
             self::CERTIFICADO_USADO => 'Usou o certificado para assinar',
+            self::NOTA_STATUS_ALTERADO => 'Mudou o status da nota',
         };
     }
 }

@@ -4,6 +4,7 @@ namespace App\Exceptions\Handlers;
 
 use App\Http\Responses\ApiResponseFactory;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
@@ -38,7 +39,10 @@ class ManipuladorExcecoesApi extends ExceptionHandler
             ? $e->getInternalErrorCode()
             : 'ERRO_'.$statusCode;
 
-        $mensagem = $e->getMessage() ?: 'Um erro inesperado ocorreu';
+        // A mensagem de erro de banco traz o SQL com os valores: nunca vai para log nem resposta.
+        $mensagem = $e instanceof QueryException
+            ? 'Falha no banco de dados (SQLSTATE '.($e->errorInfo[0] ?? $e->getCode()).').'
+            : ($e->getMessage() ?: 'Um erro inesperado ocorreu');
 
         // Erro de domínio (4xx) é esperado; só 5xx vira log de erro.
         $nivel = $statusCode >= 500 ? 'error' : 'info';

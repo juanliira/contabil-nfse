@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Nota;
+
+use App\Data\Nota\EmitirNotaData;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Nota\EmitirNotaRequest;
+use App\Http\Requests\Nota\EstimarNotaRequest;
+use App\Http\Requests\Nota\ListarNotasRequest;
+use App\Http\Resources\Nota\EstimativaResource;
+use App\Http\Resources\Nota\NotaFiscalResource;
+use App\Http\Resources\Nota\TomadorResource;
+use App\Http\Responses\ApiResponseFactory;
+use App\Services\Empresa\Contracts\EmpresaServiceInterface;
+use App\Services\Nota\Contracts\NotaFiscalServiceInterface;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+/** Notas de uma empresa (ESPECIFICACAO M4). A empresa passa sempre pelo recorte do usuário. */
+class NotaFiscalController extends Controller
+{
+    public function __construct(
+        private readonly EmpresaServiceInterface $empresaService,
+        private readonly NotaFiscalServiceInterface $notaService,
+    ) {}
+
+    public function index(ListarNotasRequest $request, string $contaExternalId, int $empresaId): JsonResponse
+    {
+        $empresa = $this->empresaService->buscar($request->user(), $empresaId);
+        $porPagina = (int) $request->input('perPage', 20);
+        $resultado = $this->notaService->listar($empresa, $request->only(['status', 'de', 'ate', 'busca']), (int) $request->input('page', 1), $porPagina);
+
+        return ApiResponseFactory::successList(
+            itens: NotaFiscalResource::collection($resultado->items()),
+            mensagem: 'Notas listadas.',
+            totalItens: $resultado->total(),
+            paginaAtual: $resultado->currentPage(),
+            itensNaPagina: $porPagina,
+        );
+    }
+
+    public function store(EmitirNotaRequest $request, string $contaExternalId, int $empresaId): JsonResponse
+    {
+        $empresa = $this->empresaService->buscar($request->user(), $empresaId);
+        ['nota' => $nota, 'criada' => $criada] = $this->notaService->emitir($request->user(), $empresa, EmitirNotaData::fromRequest($request));
+
+        return ApiResponseFactory::success(
+            dados: NotaFiscalResource::make($nota),
+            mensagem: $criada ? 'Nota enviada para emissão.' : 'Este pedido já foi recebido: a nota é a mesma.',
+            statusCode: $criada ? Response::HTTP_CREATED : Response::HTTP_OK,
+        );
+    }
+
+    public function show(Request $request, string $contaExternalId, int $empresaId, int $notaId): JsonResponse
+    {
+        $empresa = $this->empresaService->buscar($request->user(), $empresaId);
+
+        return ApiResponseFactory::success(dados: NotaFiscalResource::make($this->notaService->buscar($empresa, $notaId)), mensagem: 'Nota.');
+    }
+
+    public function xml(Request $request, string $contaExternalId, int $empresaId, int $notaId): Response
+    {
+        $empresa = $this->empresaService->buscar($request->user(), $empresaId);
+        ['conteudo' => $conteudo, 'nomeArquivo' => $nome] = $this->notaService->xml($empresa, $notaId);
+
+        return response($conteudo, Response::HTTP_OK, [
+            'Content-Type' => 'application/xml; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$nome.'"',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    public function estimativa(EstimarNotaRequest $request, string $contaExternalId, int $empresaId): JsonResponse
+    {
+        $empresa = $this->empresaService->buscar($request->user(), $empresaId);
+        $competencia = $request->validated('competencia');
+        $estimativa = $this->notaService->estimar($empresa, (string) $request->validated('valor'), $competencia ? CarbonImmutable::parse($competencia) : null);
+
+        return ApiResponseFactory::success(dados: EstimativaResource::make($estimativa), mensagem: 'Imposto estimado.');
+    }
+
+    public function tomadores(Request $request, string $contaExternalId, int $empresaId): JsonResponse
+    {
+        $empresa = $this->empresaService->buscar($request->user(), $empresaId);
+        $busca = $request->string('busca')->limit(100, '')->toString();
+
+        return ApiResponseFactory::success(
+            dados: TomadorResource::collection($this->notaService->tomadoresRecentes($empresa, $busca !== '' ? $busca : null)),
+            mensagem: 'Tomadores recentes.',
+        );
+    }
+}
