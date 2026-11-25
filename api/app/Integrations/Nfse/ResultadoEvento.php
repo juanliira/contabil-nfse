@@ -14,6 +14,8 @@ final readonly class ResultadoEvento
     /** Sem resposta: consultar os eventos da nota antes de dizer qualquer coisa. */
     public const string INCERTO = 'incerto';
 
+    public const string NAO_ENCONTRADO = 'nao_encontrado';
+
     /** @param  list<ErroSefin>  $erros */
     public function __construct(
         public string $situacao,

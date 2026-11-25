@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Nota;
 
 use App\Data\Nota\EmitirNotaData;
-use App\Enums\Empresa\AnexoSimplesEnum;
+use App\Enums\Empresa\AmbienteEmissaoEnum;
+use App\Enums\Empresa\RegimeTributarioEnum;
 use App\Enums\Nota\StatusNotaEnum;
 use App\Enums\Nota\TipoEventoNotaEnum;
 use App\Enums\Nota\TipoTomadorEnum;
@@ -26,6 +27,7 @@ use App\Services\Empresa\Contracts\EmpresaServiceInterface;
 use App\Services\Fiscal\CalculadoraSimples;
 use App\Services\Fiscal\EstimativaImposto;
 use App\Services\Midia\MidiaService;
+use App\Services\Nfse\ContextoEmissao;
 use App\Services\Nfse\Dps\IdentificadorDps;
 use App\Services\Nota\Contracts\NotaFiscalServiceInterface;
 use Carbon\CarbonImmutable;
@@ -63,9 +65,6 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
         if ($original->status !== StatusNotaEnum::AUTORIZADA) {
             throw new TransicaoInvalidaException($original->status, StatusNotaEnum::SUBSTITUIDA);
         }
-        if ($this->notas->temSubstitutaEmAndamento($original)) {
-            throw new OperacaoNotaEmAndamentoException('Já existe uma nota substituta desta em processamento.');
-        }
 
         return $this->registrar($autor, $empresa, $dados, [
             'nota_id' => $original->id,
@@ -85,14 +84,15 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
             return ['nota' => $existente, 'criada' => false];
         }
 
-        $this->exigirConfiguracao($empresa);
-        $atividade = $this->atividade($empresa, $dados->atividadeId);
-        $this->validarRegrasDaSefin($atividade, $dados);
+        $atividade = $this->validarPedido($empresa, $dados);
         $estimativa = $this->estimar($empresa, $dados->valor, $dados->competencia);
+        if ($empresa->ambiente_emissao === AmbienteEmissaoEnum::PRODUCAO && $estimativa->acimaDoLimite) {
+            throw new DadosNotaInvalidosException('Revise o enquadramento da empresa antes de emitir. O RBT12 estimado está fora da faixa atendida pelo sistema.');
+        }
 
         try {
             $nota = DB::transaction(fn (): NotaFiscal => $this->criar($autor, $empresa, $atividade, $dados, $estimativa, $substituicao));
-        } catch (UniqueConstraintViolationException $e) {
+        } catch (UniqueConstraintViolationException|OperacaoNotaEmAndamentoException|TransicaoInvalidaException $e) {
             // Duplo clique simultâneo: a outra requisição venceu no índice único (RN3).
             $vencedora = $this->notas->porReferencia($empresa, $dados->referencia);
             if ($vencedora === null) {
@@ -103,6 +103,18 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
         }
 
         return ['nota' => $nota, 'criada' => true];
+    }
+
+    public function validarPedido(Empresa $empresa, EmitirNotaData $dados): Atividade
+    {
+        $this->exigirConfiguracao($empresa);
+        if ($empresa->ambiente_emissao === AmbienteEmissaoEnum::PRODUCAO && $dados->municipioPrestacaoIbge === null) {
+            throw new DadosNotaInvalidosException('Informe o município da prestação para emitir em produção.');
+        }
+        $atividade = $this->atividade($empresa, $dados->atividadeId);
+        $this->validarRegrasDaSefin($atividade, $dados);
+
+        return $atividade;
     }
 
     public function listar(Empresa $empresa, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator
@@ -163,7 +175,7 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
         $competencia ??= CarbonImmutable::now((string) config('app.timezone'));
 
         return $this->calculadora->estimar(
-            $empresa->anexo_simples ?? AnexoSimplesEnum::III,
+            $empresa->anexo_simples ?? throw new DadosNotaInvalidosException('Configure o anexo do Simples Nacional antes de calcular a estimativa.'),
             $this->receita->dozeMeses($empresa, $competencia),
             $valor,
             $competencia,
@@ -181,6 +193,20 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
     /** @param  ?array{nota_id: int, chave: ?string, codigo: string, motivo: string}  $substituicao */
     private function criar(User $autor, Empresa $empresa, Atividade $atividade, EmitirNotaData $dados, EstimativaImposto $estimativa, ?array $substituicao): NotaFiscal
     {
+        // Cancelamento e substituição reservam a mesma nota original.
+        if ($substituicao !== null) {
+            $original = $this->notas->travar($substituicao['nota_id']) ?? throw new NotaNaoEncontradaException;
+            if ($original->status !== StatusNotaEnum::AUTORIZADA) {
+                throw new TransicaoInvalidaException($original->status, StatusNotaEnum::SUBSTITUIDA);
+            }
+            if ($original->cancelamento_pendente !== null || $this->notas->temSubstitutaEmAndamento($original)) {
+                throw new OperacaoNotaEmAndamentoException;
+            }
+            if ($original->ambiente !== $empresa->ambiente_emissao || $original->dados_fiscais['cnpj_prestador'] !== $empresa->cnpj) {
+                throw new DadosNotaInvalidosException('A substituição exige o mesmo ambiente e prestador da nota original.');
+            }
+        }
+
         // RN2: a linha da empresa fica travada até o commit; o número sai junto com a nota.
         ['serie' => $serie, 'numero' => $numero] = $this->empresas->reservarNumeroDps($empresa);
         $tomador = $dados->tomador === null ? null : $this->tomadores->salvarUso($empresa, [
@@ -206,10 +232,11 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
             'aliquota_efetiva' => $estimativa->aliquotaEfetiva,
             'imposto_estimado' => $estimativa->imposto,
             'dados_fiscais' => [
-                ...$this->dadosFiscais($empresa, $atividade, $estimativa, $dados->obra),
+                ...$this->dadosFiscais($empresa, $atividade, $estimativa, $dados),
                 'substituicao' => $substituicao === null ? null : ['chave' => $substituicao['chave'], 'codigo' => $substituicao['codigo'], 'motivo' => $substituicao['motivo']],
             ],
             'substitui_nota_id' => $substituicao['nota_id'] ?? null,
+            'agendamento_id' => $dados->agendamentoId,
             'tomador_snapshot' => $dados->tomador === null ? null : ['tipo' => $tomador->tipo->value, ...$dados->tomador],
             'emitida_por' => $autor->id,
         ]);
@@ -223,16 +250,19 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
     /**
      * Cópia de tudo que vai para a DPS e para a estimativa (RN9).
      *
-     * @param  ?array<string, mixed>  $obra
      * @return array<string, mixed>
      */
-    private function dadosFiscais(Empresa $empresa, Atividade $atividade, EstimativaImposto $estimativa, ?array $obra): array
+    private function dadosFiscais(Empresa $empresa, Atividade $atividade, EstimativaImposto $estimativa, EmitirNotaData $dados): array
     {
+        $contexto = new ContextoEmissao($empresa->id, $empresa->cnpj, (string) $empresa->municipio_ibge, $empresa->ambiente_emissao);
+
         return [
             'cnpj_prestador' => $empresa->cnpj,
-            'inscricao_municipal' => $empresa->inscricao_municipal,
+            // E0116/E0120: a IM vai só se o CNC do município tiver o cadastro (aprendido na emissão).
+            'inscricao_municipal' => ($contexto->buscar()?->informar_im ?? true) ? $empresa->inscricao_municipal : null,
+            'inscricao_municipal_cadastrada' => $empresa->inscricao_municipal,
             'municipio_emissor' => $empresa->municipio_ibge,
-            'municipio_prestacao' => $empresa->municipio_ibge,
+            'municipio_prestacao' => $dados->municipioPrestacaoIbge ?? $dados->obra['endereco']['municipio_ibge'] ?? $empresa->municipio_ibge,
             'codigo_tributacao_nacional' => $atividade->codigo_tributacao_nacional,
             'item_lista_servico' => $atividade->item_lista_servico,
             'codigo_nbs' => $atividade->nbs,
@@ -244,15 +274,23 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
             'percentual_tributos_dps' => $estimativa->percentualParaDps(),
             'partilha' => $estimativa->partilha,
             'cpp_fora_do_das' => $estimativa->cppForaDoDas,
-            'obra' => $obra,
+            'obra' => $dados->obra,
         ];
     }
 
     private function exigirConfiguracao(Empresa $empresa): void
     {
+        if ($empresa->regime !== RegimeTributarioEnum::SIMPLES_ME_EPP) {
+            throw new DadosNotaInvalidosException('A emissão é compatível com empresas do Simples Nacional ME/EPP.');
+        }
         $pendencias = array_column($this->empresaService->pendencias($empresa), 'mensagem');
         if (!$empresa->ativa) {
             $pendencias[] = 'A empresa está desativada.';
+        }
+
+        $contexto = new ContextoEmissao($empresa->id, $empresa->cnpj, (string) $empresa->municipio_ibge, $empresa->ambiente_emissao);
+        if ($contexto->convenioVigente() === false) {
+            $pendencias[] = 'O município da empresa ainda não emite pelo Emissor Nacional.';
         }
 
         if ($pendencias !== []) {
@@ -273,6 +311,11 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
     {
         if ($dados->issRetido && ($dados->tomador === null || $dados->tomador['endereco'] === null)) {
             throw new DadosNotaInvalidosException('ISS retido exige o tomador identificado e com endereço (regras E0204 e E0237 da Sefin).');
+        }
+
+        $municipioObra = $dados->obra['endereco']['municipio_ibge'] ?? null;
+        if ($municipioObra !== null && $dados->municipioPrestacaoIbge !== null && $municipioObra !== $dados->municipioPrestacaoIbge) {
+            throw new DadosNotaInvalidosException('O município da prestação deve coincidir com o endereço informado para a obra.');
         }
 
         if ($dados->obra === null && in_array($atividade->codigo_tributacao_nacional, (array) config('nfse.servicos_com_obra'), true)) {

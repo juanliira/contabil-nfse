@@ -89,6 +89,9 @@ export default function Notas() {
         subtitle={ehCliente ? "As notas emitidas pela sua empresa." : "Notas emitidas pelas empresas do escritório."}
         actions={
           <>
+            <Button asChild variant="outline">
+              <Link to={empresaFiltro ? `/agendamentos?empresa=${empresaFiltro}` : "/agendamentos"}>Agendamentos</Link>
+            </Button>
             {empresaDoZip && (
               <Button variant="outline" className="gap-2" onClick={() => setZipAberto(true)}>
                 <FileArchive className="h-4 w-4" aria-hidden="true" />

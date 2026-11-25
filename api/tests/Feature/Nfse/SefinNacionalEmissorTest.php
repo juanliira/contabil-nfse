@@ -165,13 +165,18 @@ class SefinNacionalEmissorTest extends TestCase
 
         Http::fake([self::URL.'/dps/'.self::ID_DPS => Http::sequence()
             ->push(['idDps' => self::ID_DPS, 'chaveAcesso' => self::CHAVE], 200)
-            ->push(['erro' => 'não encontrada'], 404)
+            ->push(['tipoAmbiente' => 2, 'erro' => [
+                'codigo' => 'E2404',
+                'descricao' => 'Não foi gerada uma NFS-e com o identificador de DPS informado',
+            ]], 404)
+            ->push('', 404)
             ->push('', 500)]);
 
         $gerada = $emissor->consultarDps(self::ID_DPS, $ambiente, self::$credencial);
         $this->assertSame(SituacaoConsultaDpsEnum::GEROU_NFSE, $gerada->situacao);
         $this->assertSame(self::CHAVE, $gerada->chaveAcesso);
         $this->assertSame(SituacaoConsultaDpsEnum::NAO_ENCONTRADA, $emissor->consultarDps(self::ID_DPS, $ambiente, self::$credencial)->situacao);
+        $this->assertSame(SituacaoConsultaDpsEnum::SEM_RESPOSTA, $emissor->consultarDps(self::ID_DPS, $ambiente, self::$credencial)->situacao);
         $this->assertSame(SituacaoConsultaDpsEnum::SEM_RESPOSTA, $emissor->consultarDps(self::ID_DPS, $ambiente, self::$credencial)->situacao);
     }
 
@@ -197,13 +202,13 @@ class SefinNacionalEmissorTest extends TestCase
         $emissor = new SefinNacionalEmissor;
         $ambiente = AmbienteEmissaoEnum::PRODUCAO_RESTRITA;
         Http::fake([self::URL.'/nfse/'.self::CHAVE.'/eventos' => Http::sequence()
-            ->push(['eventoXmlGZipB64' => self::gzB64('<evento/>')], 201)
+            ->push(['eventoXmlGZipB64' => self::gzB64(self::xmlEvento())], 201)
             ->push(['erro' => ['codigo' => 'E1801', 'descricao' => 'Prazo expirado.']], 400)
             ->push('', 504)]);
 
         $ok = $emissor->registrarEvento(self::CHAVE, '<pedRegEvento/>', $ambiente, self::$credencial);
         $this->assertTrue($ok->registrado());
-        $this->assertSame('<evento/>', $ok->xmlEvento);
+        $this->assertSame(self::xmlEvento(), $ok->xmlEvento);
         $this->assertSame('E1801', $emissor->registrarEvento(self::CHAVE, '<pedRegEvento/>', $ambiente, self::$credencial)->erros[0]->codigo);
         $this->assertSame('incerto', $emissor->registrarEvento(self::CHAVE, '<pedRegEvento/>', $ambiente, self::$credencial)->situacao);
 
@@ -213,12 +218,31 @@ class SefinNacionalEmissorTest extends TestCase
     #[Test]
     public function consulta_se_o_evento_existe(): void
     {
-        Http::fake([self::URL.'/nfse/'.self::CHAVE.'/eventos/101101' => Http::sequence()->push(['eventos' => []], 200)->push('', 404)->push('', 500)]);
+        Http::fake([self::URL.'/nfse/'.self::CHAVE.'/eventos/101101/1' => Http::sequence()
+            ->push(['eventos' => [[
+                'chaveAcesso' => self::CHAVE,
+                'tipoEvento' => 101101,
+                'numeroPedidoRegistroEvento' => 1,
+                'arquivoXml' => base64_encode(self::gzB64(self::xmlEvento())),
+            ]]], 200)
+            ->push(['eventos' => []], 200)
+            ->push('', 404)
+            ->push('', 500)]);
         $emissor = new SefinNacionalEmissor;
+        $ambiente = AmbienteEmissaoEnum::PRODUCAO_RESTRITA;
 
-        $this->assertTrue($emissor->eventoRegistrado(self::CHAVE, '101101', AmbienteEmissaoEnum::PRODUCAO_RESTRITA, self::$credencial));
-        $this->assertFalse($emissor->eventoRegistrado(self::CHAVE, '101101', AmbienteEmissaoEnum::PRODUCAO_RESTRITA, self::$credencial));
-        $this->assertNull($emissor->eventoRegistrado(self::CHAVE, '101101', AmbienteEmissaoEnum::PRODUCAO_RESTRITA, self::$credencial));
+        $this->assertSame(self::xmlEvento(), $emissor->consultarEvento(self::CHAVE, '101101', $ambiente, self::$credencial)->xmlEvento);
+        $this->assertSame('nao_encontrado', $emissor->consultarEvento(self::CHAVE, '101101', $ambiente, self::$credencial)->situacao);
+        for ($i = 0; $i < 2; $i++) {
+            $this->assertSame('incerto', $emissor->consultarEvento(self::CHAVE, '101101', $ambiente, self::$credencial)->situacao);
+        }
+    }
+
+    private static function xmlEvento(): string
+    {
+        return '<evento xmlns="http://www.sped.fazenda.gov.br/nfse"><infEvento Id="EVT'.self::CHAVE.'101101001">'
+            .'<dhProc>2026-11-25T12:46:00-03:00</dhProc><pedRegEvento><infPedReg><chNFSe>'.self::CHAVE
+            .'</chNFSe><e101101><cMotivo>1</cMotivo><xMotivo>Erro na emissão</xMotivo></e101101></infPedReg></pedRegEvento></infEvento></evento>';
     }
 
     #[Test]

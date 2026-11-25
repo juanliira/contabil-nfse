@@ -28,6 +28,7 @@ import { novaReferencia } from "@/lib/notas";
 import { ENDERECO_VAZIO, montarPedido, type EnderecoTela, type ErrosFormulario, type FormularioNota } from "@/lib/pedidoNota";
 import { queryKeys } from "@/lib/queryKeys";
 import { empresaService } from "@/services/empresaService";
+import { agendamentoNotaService } from "@/services/agendamentoNotaService";
 import { notaService } from "@/services/notaService";
 import type { Empresa, EnderecoTomador, NotaFiscal, TomadorRecente } from "@/types";
 
@@ -50,13 +51,14 @@ function enderecoParaTela(e: EnderecoTomador | null | undefined): EnderecoTela {
   return { cep: e.cep, logradouro: e.logradouro, numero: e.numero ?? "", bairro: e.bairro, complemento: e.complemento ?? "", municipioIbge: e.municipioIbge };
 }
 
-function formularioInicial(): FormularioNota {
+function formularioInicial(municipioPrestacaoIbge: string): FormularioNota {
   return {
     tomador: { tipo: "cnpj", documento: "", nome: "", email: "" },
     atividadeId: null,
     valorTexto: "",
     descricao: "",
     competencia: hoje(),
+    municipioPrestacaoIbge,
     issRetido: false,
     enderecoTomador: ENDERECO_VAZIO,
     obraCno: "",
@@ -65,9 +67,9 @@ function formularioInicial(): FormularioNota {
 }
 
 /** Preenche com uma nota anterior (duplicar, substituir ou corrigir a recusada). */
-function formularioDaNota(nota: NotaFiscal): FormularioNota {
+function formularioDaNota(nota: NotaFiscal, municipioPadrao: string): FormularioNota {
   return {
-    ...formularioInicial(),
+    ...formularioInicial(nota.municipioPrestacaoIbge ?? municipioPadrao),
     tomador: nota.tomador
       ? { tipo: nota.tomador.tipo, documento: nota.tomador.documento, nome: nota.tomador.nome, email: nota.tomador.email ?? "" }
       : { tipo: "nenhum", documento: "", nome: "", email: "" },
@@ -103,7 +105,7 @@ export default function EmitirNota() {
           <Label htmlFor="empresa-emissao" className="rotulo-secao">
             Empresa que emite
           </Label>
-          <Select value={empresaId ? String(empresaId) : undefined} onValueChange={(v) => setParams({ empresa: v }, { replace: true })}>
+          <Select value={empresaId ? String(empresaId) : undefined} onValueChange={(v) => setParams(params.get("modo") === "recorrente" ? { empresa: v, modo: "recorrente" } : { empresa: v }, { replace: true })}>
             <SelectTrigger id="empresa-emissao" className="mt-2 h-11 bg-card">
               <SelectValue placeholder="Escolha a empresa" />
             </SelectTrigger>
@@ -164,10 +166,13 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
   const [params] = useSearchParams();
   const origemId = Number(params.get("substituir") || params.get("duplicar")) || null;
   const substituindo = params.has("substituir");
+  const [recorrente, setRecorrente] = useState(params.get("modo") === "recorrente" && !substituindo);
+  const [periodo, setPeriodo] = useState({ dia: String(new Date().getDate()), inicio: "", fim: "" });
+  const [erroPeriodo, setErroPeriodo] = useState<string>();
 
   // Uma referência por abertura da tela (RN3): repetir o envio devolve a mesma nota.
   const [referencia] = useState(novaReferencia);
-  const [form, setForm] = useState<FormularioNota>(formularioInicial);
+  const [form, setForm] = useState<FormularioNota>(() => formularioInicial(empresa.municipioIbge ?? ""));
   const [erros, setErros] = useState<ErrosFormulario>({});
   const [avancado, setAvancado] = useState(false);
   const [motivoSubst, setMotivoSubst] = useState({ codigoMotivo: "99", motivo: "" });
@@ -182,8 +187,8 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
   });
 
   useEffect(() => {
-    if (origem.data) setForm(formularioDaNota(origem.data));
-  }, [origem.data]);
+    if (origem.data) setForm(formularioDaNota(origem.data, empresa.municipioIbge ?? ""));
+  }, [origem.data, empresa.municipioIbge]);
 
   const atividade = useMemo(() => {
     const lista = atividades.data ?? [];
@@ -207,21 +212,43 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
 
   const emitir = useMutation({
     mutationFn: async () => {
-      const { pedido, erros: encontrados } = montarPedido({ ...form, atividadeId: atividade?.id ?? null }, referencia, { exigeObra: atividade?.exigeObra ?? false });
+      const { pedido, erros: encontrados } = montarPedido({
+        ...form,
+        atividadeId: atividade?.id ?? null,
+        obraEndereco: { ...form.obraEndereco, municipioIbge: form.municipioPrestacaoIbge },
+      }, referencia, { exigeObra: atividade?.exigeObra ?? false });
       setErros(encontrados);
       if (!pedido) throw new Error("FORMULARIO_INVALIDO");
       if (substituindo && origemId !== null) {
-        return executar(() => notaService.substituir(contaId, empresa.id, origemId, { ...pedido, ...motivoSubst, motivo: motivoSubst.motivo.trim() }));
+        return { nota: await executar(() => notaService.substituir(contaId, empresa.id, origemId, { ...pedido, ...motivoSubst, motivo: motivoSubst.motivo.trim() })) };
       }
-      return notaService.emitir(contaId, empresa.id, pedido);
+      if (recorrente) {
+        const diaDoMes = Number(periodo.dia);
+        if (!Number.isInteger(diaDoMes) || diaDoMes < 1 || diaDoMes > 31 || (periodo.fim && periodo.fim < (periodo.inicio || hoje()))) {
+          setErroPeriodo("Confira o dia da emissão e o período informado.");
+          throw new Error("FORMULARIO_INVALIDO");
+        }
+        setErroPeriodo(undefined);
+        const { competencia: _competencia, ...dados } = pedido;
+        return { agenda: await executar(() => agendamentoNotaService.criar(contaId, empresa.id, {
+          ...dados, diaDoMes, inicio: periodo.inicio || null, fim: periodo.fim || null,
+        })) };
+      }
+      return { nota: await notaService.emitir(contaId, empresa.id, pedido) };
     },
-    onSuccess: async (nota) => {
+    onSuccess: async (resultado) => {
+      if (resultado.agenda) {
+        await queryClient.invalidateQueries({ queryKey: ["agendamentos", contaId] });
+        navigate(`/agendamentos?empresa=${empresa.id}`);
+        return;
+      }
+      const nota = resultado.nota;
       await queryClient.invalidateQueries({ queryKey: queryKeys.notas.todos(contaId) });
       navigate(`/notas/${empresa.id}/${nota.id}`);
     },
     onError: (erro) => {
       if (erro instanceof Error && (erro.message === "FORMULARIO_INVALIDO" || erro.message === "Confirmação cancelada.")) return;
-      mostrarErro(erro, { titulo: "A nota não foi enviada" });
+      mostrarErro(erro, { titulo: recorrente ? "O agendamento não foi salvo" : "A nota não foi enviada" });
     },
   });
 
@@ -231,8 +258,8 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
     <>
       <PageHeader
         eyebrow={empresa.nomeExibicao}
-        title={substituindo ? "Substituir nota" : "Emitir nota fiscal"}
-        subtitle={substituindo ? "A nota nova substitui a anterior, que fica marcada como substituída quando a nova for autorizada." : "Tomador, valor e descrição. O resto o escritório já configurou."}
+        title={substituindo ? "Substituir nota" : recorrente ? "Agendar nota fiscal" : "Emitir nota fiscal"}
+        subtitle={substituindo ? "A nota nova substitui a anterior, que fica marcada como substituída quando a nova for autorizada." : recorrente ? undefined : "Tomador, valor e descrição. O resto o escritório já configurou."}
       />
       {empresa.ambienteEmissao === "producao_restrita" && (
         <p className="mb-5 max-w-2xl rounded-xl border border-warning/40 bg-warning/10 px-4 py-2.5 text-[13.5px] text-warning-texto" role="note">
@@ -248,6 +275,35 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
           if (!emitir.isPending) emitir.mutate();
         }}
       >
+        {!substituindo && (
+          <div className="flex items-start gap-3 rounded-2xl border bg-card p-4">
+            <Checkbox id="emissao-recorrente" checked={recorrente} onCheckedChange={(v) => setRecorrente(v === true)} disabled={emitir.isPending} />
+            <Label htmlFor="emissao-recorrente" className="leading-snug">Agendamento recorrente</Label>
+          </div>
+        )}
+
+        {recorrente && (
+          <fieldset className="space-y-3 rounded-2xl border bg-card p-5">
+            <legend className="px-1 text-sm font-medium">Emissão mensal</legend>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="agenda-dia">Dia do mês</Label>
+                <Input id="agenda-dia" type="number" min={1} max={31} value={periodo.dia} onChange={(e) => setPeriodo({ ...periodo, dia: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="agenda-inicio">Início (opcional)</Label>
+                <Input id="agenda-inicio" type="date" value={periodo.inicio} onChange={(e) => setPeriodo({ ...periodo, inicio: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="agenda-fim">Fim (opcional)</Label>
+                <Input id="agenda-fim" type="date" min={periodo.inicio || hoje()} value={periodo.fim} onChange={(e) => setPeriodo({ ...periodo, fim: e.target.value })} />
+              </div>
+            </div>
+            <p className="text-sm text-muted-foreground">Em meses mais curtos, a emissão ocorre no último dia do mês.</p>
+            <CampoErro mensagem={erroPeriodo} />
+          </fieldset>
+        )}
+
         <section className="rounded-2xl border bg-card p-5 shadow-folha sm:p-6">
           <SeletorTomador
             valor={form.tomador}
@@ -305,9 +361,31 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
             <CampoErro id="erro-valor" mensagem={erros.valor} />
           </div>
 
+          <div className="space-y-1.5">
+            <Label htmlFor="municipio-prestacao">Município da prestação (código IBGE)</Label>
+            <Input id="municipio-prestacao" inputMode="numeric" maxLength={7} value={form.municipioPrestacaoIbge}
+              onChange={(e) => mudar({ municipioPrestacaoIbge: e.target.value.replace(/[^0-9]/g, "") })}
+              aria-invalid={!!erros.municipioPrestacao} aria-describedby={erros.municipioPrestacao ? "erro-municipio-prestacao" : undefined}
+              className="ident h-11 max-w-xs" />
+            <CampoErro id="erro-municipio-prestacao" mensagem={erros.municipioPrestacao} />
+          </div>
+
           <EstimativaImposto contaId={contaId} empresaId={empresa.id} valor={valorDecimal} />
 
           <CampoDescricao valor={form.descricao} onChange={(descricao) => mudar({ descricao })} textos={textos.data?.textos ?? []} erro={erros.descricao} />
+
+          {recorrente && (
+            <div className="flex flex-wrap items-center gap-2" aria-label="Variáveis da descrição">
+              <span className="text-sm text-muted-foreground">Inserir na descrição</span>
+              {[["Mês", "{mes}"], ["Ano", "{ano}"], ["Mês anterior", "{mes_anterior}"], ["Competência", "{competencia}"]].map(([rotulo, variavel]) => (
+                <Button key={variavel} type="button" variant="outline" size="sm"
+                  disabled={form.descricao.length + variavel.length + 1 > 2000}
+                  onClick={() => mudar({ descricao: [form.descricao.trimEnd(), variavel].filter(Boolean).join(" ") })}>
+                  {rotulo}
+                </Button>
+              ))}
+            </div>
+          )}
 
           {atividade?.exigeObra && (
             <fieldset className="space-y-3 rounded-xl border border-dashed p-4">
@@ -321,7 +399,7 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
                 <Input id="obra-cno" inputMode="numeric" value={form.obraCno} onChange={(e) => mudar({ obraCno: e.target.value })} className="ident h-11 max-w-xs" />
               </div>
               {form.obraCno.replace(/\D/g, "") === "" && (
-                <CamposEndereco prefixo="obra" valor={form.obraEndereco} onChange={(obraEndereco) => mudar({ obraEndereco })} municipioFixo={empresa.municipioIbge ?? undefined} />
+                <CamposEndereco prefixo="obra" valor={form.obraEndereco} onChange={(obraEndereco) => mudar({ obraEndereco })} municipioFixo={form.municipioPrestacaoIbge || undefined} />
               )}
               <CampoErro mensagem={erros.obra} />
             </fieldset>
@@ -332,16 +410,14 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
           <CollapsibleTrigger asChild>
             <Button type="button" variant="ghost" className="h-auto gap-2 whitespace-normal px-2 py-2 text-left text-muted-foreground">
               <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${avancado ? "rotate-180" : ""}`} aria-hidden="true" />
-              <span>
-                Mais opções<span className="hidden sm:inline"> (competência, ISS retido, endereço do tomador)</span>
-              </span>
+              <span>Mais opções<span className="hidden sm:inline"> ({recorrente ? "ISS retido, endereço do tomador" : "competência, ISS retido, endereço do tomador"})</span></span>
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="mt-3 space-y-5 rounded-2xl border bg-card p-5 shadow-folha sm:p-6">
-            <div className="space-y-1.5">
+            {!recorrente && <div className="space-y-1.5">
               <Label htmlFor="competencia">Data da prestação (competência)</Label>
               <Input id="competencia" type="date" max={hoje()} value={form.competencia} onChange={(e) => mudar({ competencia: e.target.value })} className="h-11 max-w-[200px]" />
-            </div>
+            </div>}
             {form.tomador.tipo !== "nenhum" && (
               <>
                 <div className="flex items-start gap-3">
@@ -389,7 +465,7 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
         {/* No celular o botão fica fixo logo acima da barra de navegação inferior (60 px + área segura). */}
         <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
           <Button type="submit" size="lg" className="h-12 w-full gap-2 text-[16px] sm:w-auto" disabled={emitir.isPending || motivoSubstInvalido}>
-            {emitir.isPending ? "Enviando…" : substituindo ? "Emitir nota substituta" : "Emitir nota"}
+            {emitir.isPending ? "Enviando…" : substituindo ? "Emitir nota substituta" : recorrente ? "Salvar agendamento" : "Emitir nota"}
           </Button>
         </div>
       </form>

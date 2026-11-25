@@ -53,7 +53,7 @@ class CertificadoController extends Controller
         return ApiResponseFactory::success(
             dados: ['senha' => $this->certificadoService->revelarSenha($request->user(), $empresa)],
             mensagem: 'Senha do certificado.',
-        );
+        )->header('Cache-Control', 'no-store, private');
     }
 
     public function baixar(Request $request, string $contaExternalId, int $empresaId): Response

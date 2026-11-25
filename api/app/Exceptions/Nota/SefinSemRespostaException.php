@@ -10,6 +10,6 @@ class SefinSemRespostaException extends BusinessException
 {
     public function __construct()
     {
-        parent::__construct('A Sefin não respondeu e nada mudou na nota. Tente de novo em instantes.', 'SEFIN_SEM_RESPOSTA', 503);
+        parent::__construct('O cancelamento está aguardando confirmação da Sefin. Acompanhe nesta nota.', 'SEFIN_SEM_RESPOSTA', 503);
     }
 }

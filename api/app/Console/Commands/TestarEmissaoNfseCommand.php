@@ -20,6 +20,7 @@ use App\Services\Nfse\Dps\EnderecoDps;
 use App\Services\Nfse\Dps\ObraDps;
 use App\Services\Nfse\Dps\TomadorDps;
 use App\Services\Nfse\EmissaoDpsService;
+use App\Services\Nfse\LeitorXmlNfse;
 use App\Services\Nfse\NumeracaoDps;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -47,10 +48,10 @@ class TestarEmissaoNfseCommand extends Command
 
     protected $description = 'Emite uma NFS-e de teste na produção restrita da Sefin Nacional';
 
-    public function handle(NumeracaoDps $numeracao, CertificadoServiceInterface $certificados, AssinadorXmlInterface $assinador): int
+    public function handle(NumeracaoDps $numeracao, CertificadoServiceInterface $certificados, AssinadorXmlInterface $assinador, LeitorXmlNfse $leitor): int
     {
         $emissor = app()->runningUnitTests() ? app(EmissorNfseInterface::class) : new SefinNacionalEmissor;
-        $emissao = new EmissaoDpsService($certificados, $assinador, $emissor);
+        $emissao = new EmissaoDpsService($certificados, $assinador, $emissor, $leitor);
 
         $empresa = Empresa::query()->withoutGlobalScopes()->find((int) $this->argument('empresa'));
         $problema = $this->problema($empresa) ?? ($certificados->ativo($empresa) === null ? 'A empresa não tem certificado A1 ativo.' : null);

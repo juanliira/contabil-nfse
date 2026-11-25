@@ -31,6 +31,7 @@ export interface PedidoNota {
   descricao: string;
   competencia?: string;
   issRetido?: boolean;
+  municipioPrestacaoIbge?: string;
   obra?: { cno?: string | null; endereco?: EnderecoPedido | null } | null;
 }
 

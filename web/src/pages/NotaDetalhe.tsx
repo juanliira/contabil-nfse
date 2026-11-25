@@ -39,7 +39,7 @@ export default function NotaDetalhe() {
     queryFn: () => notaService.buscar(contaId, empresaId, notaId),
     enabled: contaId !== "" && empresaId > 0 && notaId > 0,
     // A Sefin responde em segundos: consulta rápido no começo e espaça depois.
-    refetchInterval: (q) => (q.state.data && statusEmAndamento(q.state.data.status) ? (Date.now() - inicio.current < 60_000 ? 1500 : 10_000) : false),
+    refetchInterval: (q) => (q.state.data && (statusEmAndamento(q.state.data.status) || q.state.data.cancelamentoPendente || q.state.data.recuperandoXml) ? (Date.now() - inicio.current < 60_000 ? 1500 : 10_000) : false),
   });
 
   return (
@@ -78,7 +78,9 @@ function Detalhe({ contaId, empresaId, nota }: { contaId: string; empresaId: num
     },
     onError: (erro) => {
       if (erro instanceof Error && erro.message === "Confirmação cancelada.") return;
-      mostrarErro(erro, { titulo: "Não foi possível cancelar" });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notas.detalhe(contaId, nota.id) });
+      setCancelarAberto(false);
+      mostrarErro(erro, { titulo: "Cancelamento" });
     },
   });
 
@@ -177,6 +179,9 @@ function Detalhe({ contaId, empresaId, nota }: { contaId: string; empresaId: num
         </article>
 
         <aside className="space-y-6">
+          {nota.cancelamentoPendente && <p className="border-t px-5 py-3 text-sm" role="status">Aguardando confirmação do cancelamento pela Sefin.</p>}
+          {nota.recuperandoXml && <p className="border-t px-5 py-3 text-sm" role="status">O XML está sendo recuperado.</p>}
+
           {nota.status === "autorizada" && (can("notas.emitir") || can("notas.cancelar")) && (
             <section className="rounded-2xl border bg-card p-5 shadow-folha">
               <p className="rotulo-secao mb-3">Ações</p>
@@ -189,7 +194,7 @@ function Detalhe({ contaId, empresaId, nota }: { contaId: string; empresaId: num
                     </Link>
                   </Button>
                 )}
-                {can("notas.cancelar") && (
+                {can("notas.cancelar") && !nota.cancelamentoPendente && (
                   <>
                     <Button asChild variant="outline" className="justify-start gap-2">
                       <Link to={emitirDe("substituir")}>

@@ -27,9 +27,9 @@ interface EmissorNfseInterface
     public function registrarEvento(string $chaveAcesso, string $pedidoAssinado, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEvento;
 
     /**
-     * O evento já está registrado na nota? (`GET /nfse/{chave}/eventos/{tipo}`). null = sem resposta.
+     * Recupera o XML ou distingue ausência confirmada de consulta inconclusiva.
      */
-    public function eventoRegistrado(string $chaveAcesso, string $tipoEvento, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?bool;
+    public function consultarEvento(string $chaveAcesso, string $tipoEvento, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEvento;
 
     /**
      * Parâmetros do convênio do município (`GET /parametros_municipais/{cMun}/convenio`), como vieram.

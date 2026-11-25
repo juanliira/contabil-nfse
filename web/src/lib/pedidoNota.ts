@@ -19,13 +19,14 @@ export interface FormularioNota {
   valorTexto: string;
   descricao: string;
   competencia: string;
+  municipioPrestacaoIbge: string;
   issRetido: boolean;
   enderecoTomador: EnderecoTela;
   obraCno: string;
   obraEndereco: EnderecoTela;
 }
 
-export type ErrosFormulario = Partial<Record<"documento" | "nome" | "email" | "valor" | "descricao" | "endereco" | "obra" | "competencia", string>>;
+export type ErrosFormulario = Partial<Record<"documento" | "nome" | "email" | "valor" | "descricao" | "endereco" | "obra" | "competencia" | "municipioPrestacao", string>>;
 
 export const ENDERECO_VAZIO: EnderecoTela = { cep: "", logradouro: "", numero: "", bairro: "", complemento: "", municipioIbge: "" };
 
@@ -62,6 +63,8 @@ export function montarPedido(f: FormularioNota, referencia: string, opcoes: { ex
   const valor = paraDecimal(f.valorTexto);
   if (valor === null || valor === "0.00") erros.valor = "Informe o valor do serviço.";
 
+  if (!/^\d{7}$/.test(f.municipioPrestacaoIbge)) erros.municipioPrestacao = "Informe o código IBGE de 7 dígitos.";
+
   if (f.descricao.trim() === "") erros.descricao = "Descreva o serviço.";
 
   const comEndereco = enderecoPreenchido(f.enderecoTomador);
@@ -97,6 +100,7 @@ export function montarPedido(f: FormularioNota, referencia: string, opcoes: { ex
       valor,
       descricao: f.descricao.trim(),
       competencia: f.competencia,
+      municipioPrestacaoIbge: f.municipioPrestacaoIbge,
       issRetido: f.issRetido,
       obra: !opcoes.exigeObra ? null : cno !== "" ? { cno } : { endereco: paraEnderecoPedido(f.obraEndereco) },
     },

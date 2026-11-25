@@ -33,6 +33,7 @@ final readonly class EmissaoDpsService
         private CertificadoServiceInterface $certificados,
         private AssinadorXmlInterface $assinador,
         private EmissorNfseInterface $emissor,
+        private LeitorXmlNfse $leitor,
     ) {}
 
     /**
@@ -45,6 +46,9 @@ final readonly class EmissaoDpsService
         $validador->validarDps($xml);
 
         $credencial = $this->certificados->credencialParaAssinar($empresa);
+        if ($credencial->cnpj !== $dados->cnpjPrestador) {
+            throw new CertificadoInvalidoException('O certificado precisa ser do prestador registrado na DPS.');
+        }
         $assinado = $this->assinador->assinar($xml, 'infDPS', $credencial);
         // De novo com a assinatura: o XSD também confere a estrutura do Signature.
         $validador->validarDps($assinado);
@@ -61,9 +65,16 @@ final readonly class EmissaoDpsService
     {
         $resultado = $this->emissor->emitir($dps->xml, $dps->id, $dps->ambiente, $dps->credencial);
 
-        return $resultado->situacao === SituacaoEmissaoEnum::DUPLICADA
-            ? $this->reconciliar($dps) ?? $resultado
-            : $resultado;
+        if ($resultado->situacao === SituacaoEmissaoEnum::DUPLICADA) {
+            return $this->reconciliar($dps) ?? new ResultadoEmissao(SituacaoEmissaoEnum::INCERTA, $dps->id, erros: $resultado->erros, motivoIncerteza: 'DPS duplicada pendente de conciliação.');
+        }
+
+        if ($resultado->autorizada() && $resultado->xmlNfse !== null
+            && !$this->leitor->pertenceADps($resultado->xmlNfse, (string) $resultado->chaveAcesso, $this->leitor->hashDps($dps->xml))) {
+            return ResultadoEmissao::incerta($dps->id, 'XML incompatível com a DPS enviada.');
+        }
+
+        return $resultado;
     }
 
     /**
@@ -90,19 +101,24 @@ final readonly class EmissaoDpsService
             return $resultado;
         }
 
-        return $this->emissor->eventoRegistrado($chave, MontadorPedidoEvento::TIPO_CANCELAMENTO, $ambiente, $credencial) === true
-            ? new ResultadoEvento(ResultadoEvento::REGISTRADO)
-            : $resultado;
+        $consulta = $this->emissor->consultarEvento($chave, MontadorPedidoEvento::TIPO_CANCELAMENTO, $ambiente, $credencial);
+
+        return $consulta->registrado() ? $consulta : $resultado;
+    }
+
+    public function consultarCancelamento(Empresa $empresa, string $chave, AmbienteEmissaoEnum $ambiente): ResultadoEvento
+    {
+        return $this->emissor->consultarEvento($chave, MontadorPedidoEvento::TIPO_CANCELAMENTO, $ambiente, $this->certificados->credencialParaAssinar($empresa));
     }
 
     /**
      * D15: o município da empresa emite pelo Emissor Nacional? Pergunta ao ADN com o
      * certificado da empresa. Sem ele a Sefin recusa com E0039. null = sem resposta.
      */
-    public function municipioEmiteNoNacional(Empresa $empresa): ?bool
+    public function municipioEmiteNoNacional(Empresa $empresa, ?string $municipio = null, ?AmbienteEmissaoEnum $ambiente = null): ?bool
     {
         $credencial = $this->certificados->credencialParaAssinar($empresa);
-        $convenio = $this->emissor->consultarConvenio((string) $empresa->municipio_ibge, $empresa->ambiente_emissao, $credencial);
+        $convenio = $this->emissor->consultarConvenio($municipio ?? (string) $empresa->municipio_ibge, $ambiente ?? $empresa->ambiente_emissao, $credencial);
         $adere = data_get($convenio, 'parametrosConvenio.aderenteEmissorNacional');
 
         return $adere === null ? null : (int) $adere === 1;
@@ -111,7 +127,7 @@ final readonly class EmissaoDpsService
     /** RN4: o que a Sefin sabe desta DPS, para decidir uma nota incerta. */
     public function reconciliar(DpsAssinada $dps): ?ResultadoEmissao
     {
-        return $this->recuperar($dps->id, $dps->ambiente, $dps->credencial)->resultado;
+        return $this->recuperar($dps->id, $dps->ambiente, $dps->credencial, $this->leitor->hashDps($dps->xml))->resultado;
     }
 
     /**
@@ -120,12 +136,17 @@ final readonly class EmissaoDpsService
      * @throws CertificadoNaoEncontradoException
      * @throws CertificadoInvalidoException
      */
-    public function consultarPorId(Empresa $empresa, string $idDps, AmbienteEmissaoEnum $ambiente): ConsultaNota
+    public function consultarPorId(Empresa $empresa, string $idDps, AmbienteEmissaoEnum $ambiente, ?string ...$hashes): ConsultaNota
     {
-        return $this->recuperar($idDps, $ambiente, $this->certificados->credencialParaAssinar($empresa));
+        return $this->recuperar($idDps, $ambiente, $this->certificados->credencialParaAssinar($empresa), ...$hashes);
     }
 
-    private function recuperar(string $idDps, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ConsultaNota
+    public function buscarXml(Empresa $empresa, string $chave, AmbienteEmissaoEnum $ambiente): ?string
+    {
+        return $this->emissor->consultarNfse($chave, $ambiente, $this->certificados->credencialParaAssinar($empresa))->xmlNfse;
+    }
+
+    private function recuperar(string $idDps, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial, ?string ...$hashes): ConsultaNota
     {
         $consulta = $this->emissor->consultarDps($idDps, $ambiente, $credencial);
 
@@ -135,12 +156,15 @@ final readonly class EmissaoDpsService
 
         $nota = $this->emissor->consultarNfse($consulta->chaveAcesso, $ambiente, $credencial);
 
-        // Sem o XML, ao menos a chave: a nota existe e não pode ser reenviada.
+        if (!$this->leitor->pertenceADps($nota->xmlNfse, $consulta->chaveAcesso, ...$hashes)) {
+            return new ConsultaNota(SituacaoConsultaDpsEnum::SEM_RESPOSTA);
+        }
+
         return new ConsultaNota(SituacaoConsultaDpsEnum::GEROU_NFSE, new ResultadoEmissao(
             SituacaoEmissaoEnum::AUTORIZADA,
             $idDps,
             $consulta->chaveAcesso,
-            $nota->autorizada() ? $nota->xmlNfse : null,
+            $nota->xmlNfse,
         ));
     }
 }

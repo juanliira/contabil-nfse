@@ -113,14 +113,31 @@ class EmissaoDpsTest extends TestCase
     }
 
     #[Test]
-    public function duplicada_sem_nota_nossa_continua_duplicada(): void
+    public function duplicada_sem_confirmacao_continua_incerta(): void
     {
         $this->enviarCertificado();
         $this->emissor->cenario = SituacaoEmissaoEnum::DUPLICADA;
 
         $resultado = $this->servico()->enviar($this->servico()->assinar($this->empresa, $this->dadosDps()));
 
-        $this->assertSame(SituacaoEmissaoEnum::DUPLICADA, $resultado->situacao);
+        $this->assertSame(SituacaoEmissaoEnum::INCERTA, $resultado->situacao);
+        $this->assertSame(['E0014'], $resultado->codigosDeErro());
+    }
+
+    #[Test]
+    public function duplicada_com_o_mesmo_id_e_outro_valor_nao_vincula_a_nota(): void
+    {
+        $this->enviarCertificado();
+        $original = $this->servico()->assinar($this->empresa, $this->dadosDps());
+        $this->servico()->enviar($original);
+        $this->emissor->cenario = SituacaoEmissaoEnum::DUPLICADA;
+
+        $outra = $this->servico()->assinar($this->empresa, $this->dadosDps(['valorServico' => '12.50']));
+        $resultado = $this->servico()->enviar($outra);
+
+        $this->assertSame($original->id, $outra->id);
+        $this->assertSame(SituacaoEmissaoEnum::INCERTA, $resultado->situacao);
+        $this->assertNull($resultado->chaveAcesso);
     }
 
     #[Test]

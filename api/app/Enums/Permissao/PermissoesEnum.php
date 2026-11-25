@@ -28,8 +28,9 @@ enum PermissoesEnum: string
     case TEXTOS_GERENCIAR = 'textos.gerenciar';
     // Enviar e trocar o certificado: só o escritório (D12).
     case CERTIFICADO_GERENCIAR = 'certificado.gerenciar';
-    // Ver a senha e baixar o arquivo (RN12, D4): sempre com reautenticação.
+    // Exportar material do A1 exige permissão específica e reautenticação.
     case CERTIFICADO_REVELAR = 'certificado.revelar';
+    case CERTIFICADO_BAIXAR = 'certificado.baixar';
 
     // Notas (Etapa 4): os três papéis, o cliente só nas suas empresas (recorte no service).
     case NOTAS_VER = 'notas.ver';
@@ -49,7 +50,8 @@ enum PermissoesEnum: string
             self::EMPRESAS_GERENCIAR => 'Cadastrar empresas, configuração fiscal, atividades e clientes vinculados',
             self::TEXTOS_GERENCIAR => 'Cadastrar textos de descrição das notas',
             self::CERTIFICADO_GERENCIAR => 'Enviar e trocar o certificado digital A1',
-            self::CERTIFICADO_REVELAR => 'Ver a senha e baixar o certificado digital A1',
+            self::CERTIFICADO_REVELAR => 'Ver a senha do certificado digital A1',
+            self::CERTIFICADO_BAIXAR => 'Baixar o certificado digital A1',
             self::NOTAS_VER => 'Ver notas fiscais e tomadores',
             self::NOTAS_EMITIR => 'Emitir notas fiscais',
             self::NOTAS_CANCELAR => 'Cancelar e substituir notas fiscais',
@@ -81,17 +83,13 @@ enum PermissoesEnum: string
                 self::EMPRESAS_GERENCIAR->value,
                 self::TEXTOS_GERENCIAR->value,
                 self::CERTIFICADO_GERENCIAR->value,
-                self::CERTIFICADO_REVELAR->value,
                 self::NOTAS_VER->value,
                 self::NOTAS_EMITIR->value,
                 self::NOTAS_CANCELAR->value,
             ],
-            // O certificado é responsabilidade do escritório (D12): o cliente só consulta,
-            // vê a senha e baixa (D4). Guias chegam na Etapa 6.
             PapelEnum::CLIENTE => [
                 self::EMPRESAS_VER->value,
                 self::TEXTOS_GERENCIAR->value,
-                self::CERTIFICADO_REVELAR->value,
                 self::NOTAS_VER->value,
                 self::NOTAS_EMITIR->value,
                 self::NOTAS_CANCELAR->value,

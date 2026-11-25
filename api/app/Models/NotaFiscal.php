@@ -58,6 +58,14 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property ?string $motivo_cancelamento
  * @property ?string $evento_cancelamento_caminho
  * @property ?int $substitui_nota_id
+ * @property ?string $dps_hash
+ * @property ?string $dps_hash_anterior
+ * @property bool $bloquear_reenvio
+ * @property ?string $correcao_im_dps
+ * @property ?Carbon $primeiro_envio_em
+ * @property ?array{pedido: string, autor: int, codigo?: string, motivo?: string} $cancelamento_pendente
+ * @property ?Carbon $reconciliar_cancelamento_em
+ * @property ?Carbon $recuperar_xml_em
  * @property Carbon $created_at
  */
 class NotaFiscal extends Model implements Auditable
@@ -72,11 +80,11 @@ class NotaFiscal extends Model implements Auditable
         'aliquota_efetiva', 'imposto_estimado', 'valor_liquido', 'dados_fiscais', 'tomador_snapshot',
         'chave_acesso', 'numero_nfse', 'xml_caminho', 'pdf_caminho', 'rejeicao_codigo', 'rejeicao_mensagem',
         'erros', 'enviada_em', 'proxima_consulta_em', 'tentativas_consulta', 'autorizada_em', 'emitida_por', 'email_enviado_em',
-        'cancelada_em', 'cancelada_por', 'motivo_cancelamento_codigo', 'motivo_cancelamento', 'evento_cancelamento_caminho', 'substitui_nota_id',
+        'cancelada_em', 'cancelada_por', 'motivo_cancelamento_codigo', 'motivo_cancelamento', 'evento_cancelamento_caminho', 'substitui_nota_id', 'agendamento_id',
     ];
 
     /** Caminhos do bucket nunca saem em JSON: arquivo só por URL assinada. */
-    protected $hidden = ['xml_caminho', 'pdf_caminho', 'evento_cancelamento_caminho'];
+    protected $hidden = ['xml_caminho', 'pdf_caminho', 'evento_cancelamento_caminho', 'cancelamento_pendente', 'dps_hash', 'dps_hash_anterior'];
 
     protected array $auditInclude = ['status'];
 
@@ -101,6 +109,11 @@ class NotaFiscal extends Model implements Auditable
             'autorizada_em' => 'datetime',
             'email_enviado_em' => 'datetime',
             'cancelada_em' => 'datetime',
+            'primeiro_envio_em' => 'datetime',
+            'bloquear_reenvio' => 'boolean',
+            'cancelamento_pendente' => 'array',
+            'reconciliar_cancelamento_em' => 'datetime',
+            'recuperar_xml_em' => 'datetime',
         ];
     }
 

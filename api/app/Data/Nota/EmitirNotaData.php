@@ -23,6 +23,8 @@ class EmitirNotaData extends Data
         public readonly CarbonImmutable $competencia,
         public readonly bool $issRetido,
         public readonly ?array $obra,
+        public readonly ?string $municipioPrestacaoIbge = null,
+        public readonly ?int $agendamentoId = null,
     ) {}
 
     public static function fromRequest(FormRequest $request): self
@@ -47,6 +49,7 @@ class EmitirNotaData extends Data
                 'cno' => blank($obra['cno'] ?? null) ? null : (string) $obra['cno'],
                 'endereco' => self::endereco($obra['endereco'] ?? null),
             ],
+            municipioPrestacaoIbge: $request->validated('municipioPrestacaoIbge') !== null ? (string) $request->validated('municipioPrestacaoIbge') : null,
         );
     }
 

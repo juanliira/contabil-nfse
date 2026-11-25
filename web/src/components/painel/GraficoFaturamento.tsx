@@ -20,7 +20,7 @@ function rotuloEixo(valor: number): string {
   return `R$ ${valor.toLocaleString("pt-BR")}`;
 }
 
-const ALTURA = 160;
+const ALTURA = 208;
 
 /**
  * Faturamento dos últimos meses (D14): colunas finas de uma série, sem legenda (o
@@ -70,7 +70,7 @@ export function GraficoFaturamento({ historico }: { historico: Mes[] }) {
                   </span>
                 )}
                 <div
-                  className={i === atual ? "w-full max-w-[24px] rounded-t bg-primary" : "w-full max-w-[24px] rounded-t bg-primary/45"}
+                  className={i === atual ? "w-full max-w-[34px] rounded-t-md bg-primary" : "w-full max-w-[34px] rounded-t-md bg-primary/45"}
                   style={{ height: altura }}
                 />
               </div>

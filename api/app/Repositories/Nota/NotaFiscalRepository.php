@@ -141,6 +141,7 @@ class NotaFiscalRepository implements NotaFiscalRepositoryInterface
         // contar as duas somaria o mesmo serviço duas vezes. Soma no banco, como texto.
         return (string) NotaFiscal::query()->withoutGlobalScopes()
             ->where('empresa_id', $empresa->id)
+            ->where('ambiente', $empresa->ambiente_emissao->value)
             ->where('status', StatusNotaEnum::AUTORIZADA->value)
             ->whereBetween('competencia', [$de->toDateString(), $ate->toDateString()])
             ->selectRaw('COALESCE(SUM(valor_servico), 0)::numeric(14,2)::text AS soma')
@@ -165,6 +166,9 @@ class NotaFiscalRepository implements NotaFiscalRepositoryInterface
     {
         $linhas = NotaFiscal::query()->withoutGlobalScopes()
             ->whereIn('empresa_id', $idsEmpresas)
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('empresas')
+                ->whereColumn('empresas.id', 'notas_fiscais.empresa_id')
+                ->whereColumn('empresas.ambiente_emissao', 'notas_fiscais.ambiente'))
             ->where('status', StatusNotaEnum::AUTORIZADA->value)
             ->whereBetween('competencia', [$de->toDateString(), $ate->toDateString()])
             ->selectRaw("to_char(competencia, 'YYYY-MM') AS mes, SUM(valor_servico)::numeric(14,2)::text AS faturamento, COUNT(*) AS notas")
@@ -202,6 +206,7 @@ class NotaFiscalRepository implements NotaFiscalRepositoryInterface
     {
         $data = NotaFiscal::query()->withoutGlobalScopes()
             ->where('empresa_id', $empresa->id)
+            ->where('ambiente', $empresa->ambiente_emissao->value)
             ->whereIn('status', [StatusNotaEnum::AUTORIZADA->value, StatusNotaEnum::SUBSTITUIDA->value])
             ->min('competencia');
 

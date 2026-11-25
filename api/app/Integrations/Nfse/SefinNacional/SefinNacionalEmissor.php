@@ -13,6 +13,7 @@ use App\Integrations\Nfse\ResultadoEvento;
 use App\Integrations\Nfse\SituacaoConsultaDpsEnum;
 use App\Integrations\Nfse\SituacaoEmissaoEnum;
 use App\Services\Certificado\CredencialCertificado;
+use App\Services\Nfse\LeitorXmlNfse;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -32,6 +33,8 @@ use Illuminate\Support\Facades\Log;
 final readonly class SefinNacionalEmissor implements EmissorNfseInterface
 {
     private const string CODIGO_DUPLICADA = 'E0014';
+
+    private const string CODIGO_DPS_SEM_NFSE = 'E2404';
 
     public function emitir(string $dpsAssinada, string $idDps, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEmissao
     {
@@ -55,13 +58,26 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
         }
 
         if ($resposta->successful()) {
-            $chave = $this->texto($resposta->json() ?? [], 'chaveAcesso');
+            $dados = $resposta->json();
+            $chave = is_array($dados) ? $this->texto($dados, 'chaveAcesso') : null;
+            $chave = $this->chaveValida($chave) ? $chave : null;
 
             return new ConsultaDps(SituacaoConsultaDpsEnum::GEROU_NFSE, $chave);
         }
 
         // Qualquer outra coisa que não seja "não existe" mantém a dúvida: melhor ficar incerta do que duplicar.
-        return new ConsultaDps($resposta->notFound() ? SituacaoConsultaDpsEnum::NAO_ENCONTRADA : SituacaoConsultaDpsEnum::SEM_RESPOSTA);
+        $dados = $resposta->json();
+        if ($resposta->notFound() && is_array($dados)) {
+            $erros = [...$this->listaDeErros($dados, 'erros'), ...$this->listaDeErros($dados, 'erro')];
+            foreach ($erros as $erro) {
+                if ($erro->codigo === self::CODIGO_DPS_SEM_NFSE
+                    || preg_match('/^DPS não (?:encontrada|localizada)\.?$/iu', trim($erro->descricao))) {
+                    return new ConsultaDps(SituacaoConsultaDpsEnum::NAO_ENCONTRADA);
+                }
+            }
+        }
+
+        return new ConsultaDps(SituacaoConsultaDpsEnum::SEM_RESPOSTA);
     }
 
     public function consultarNfse(string $chaveAcesso, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEmissao
@@ -72,7 +88,8 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
             return ResultadoEmissao::incerta('', 'A Sefin não respondeu a consulta da nota.');
         }
 
-        $dados = $resposta->json() ?? [];
+        $dados = $resposta->json();
+        $dados = is_array($dados) ? $dados : [];
         $xml = $this->descompactar($this->texto($dados, 'nfseXmlGZipB64'));
 
         if (!$resposta->successful() || $xml === null) {
@@ -94,13 +111,18 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
 
         Log::info('[SefinNacional] pedido de evento', ['http' => $resposta->status()]);
 
-        if ($resposta->serverError() || in_array($resposta->status(), [408, 429], true)) {
+        if ($resposta->serverError() || in_array($resposta->status(), [408, 409, 429], true)) {
             return new ResultadoEvento(ResultadoEvento::INCERTO);
         }
 
-        $dados = $resposta->json() ?? [];
+        $dados = $resposta->json();
+        $dados = is_array($dados) ? $dados : [];
         if ($resposta->successful()) {
-            return new ResultadoEvento(ResultadoEvento::REGISTRADO, $this->descompactar($this->texto($dados, 'eventoXmlGZipB64')));
+            $xml = $this->descompactar($this->texto($dados, 'eventoXmlGZipB64'));
+
+            return $xml !== null && (new LeitorXmlNfse)->eventoCancelamento($xml, $chaveAcesso) !== null
+                ? new ResultadoEvento(ResultadoEvento::REGISTRADO, $xml)
+                : new ResultadoEvento(ResultadoEvento::INCERTO);
         }
 
         $erros = [...$this->listaDeErros($dados, 'erros'), ...$this->listaDeErros($dados, 'erro')];
@@ -108,19 +130,38 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
         return new ResultadoEvento(ResultadoEvento::REJEITADO, erros: $erros !== [] ? $erros : [new ErroSefin("HTTP{$resposta->status()}", $this->motivoHttp($resposta->status()))]);
     }
 
-    public function eventoRegistrado(string $chaveAcesso, string $tipoEvento, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?bool
+    public function consultarEvento(string $chaveAcesso, string $tipoEvento, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEvento
     {
         try {
-            $resposta = $this->cliente($ambiente, $credencial)->get('/nfse/'.rawurlencode($chaveAcesso).'/eventos/'.rawurlencode($tipoEvento));
+            // O cancelamento tem um único registro. Em homologação, a consulta exige o sequencial.
+            $resposta = $this->cliente($ambiente, $credencial)->get('/nfse/'.rawurlencode($chaveAcesso).'/eventos/'.rawurlencode($tipoEvento).'/1');
         } catch (ConnectionException) {
-            return null;
+            return new ResultadoEvento(ResultadoEvento::INCERTO);
         }
 
-        return match (true) {
-            $resposta->successful() => true,
-            $resposta->notFound() => false,
-            default => null,
-        };
+        $dados = $resposta->json();
+        if (!$resposta->successful() || !is_array($dados)) {
+            return new ResultadoEvento(ResultadoEvento::INCERTO);
+        }
+
+        $eventos = array_is_list($dados) ? $dados : $this->valor($dados, 'eventos');
+        if ($eventos === [] && $this->valor($dados, 'eventoXmlGZipB64') === null) {
+            return new ResultadoEvento(ResultadoEvento::NAO_ENCONTRADO);
+        }
+        foreach ([$dados, ...(is_array($eventos) ? array_values($eventos) : [])] as $evento) {
+            $compactado = is_array($evento) ? $this->texto($evento, 'eventoXmlGZipB64') : $evento;
+            $xml = $this->descompactar(is_string($compactado) ? $compactado : null);
+            if ($xml === null && is_array($evento) && ($arquivo = $this->texto($evento, 'arquivoXml')) !== null) {
+                // arquivoXml traz em Base64 a string do XML já compactado e codificado.
+                $conteudo = base64_decode($arquivo, true);
+                $xml = $conteudo === false ? null : $this->descompactar($conteudo);
+            }
+            if ($xml !== null && (new LeitorXmlNfse)->eventoCancelamento($xml, $chaveAcesso) !== null) {
+                return new ResultadoEvento(ResultadoEvento::REGISTRADO, $xml);
+            }
+        }
+
+        return new ResultadoEvento(ResultadoEvento::INCERTO);
     }
 
     public function consultarConvenio(string $municipioIbge, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?array
@@ -154,7 +195,8 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
             return ResultadoEmissao::incerta($idDps, "A Sefin respondeu HTTP {$resposta->status()}.");
         }
 
-        $dados = $resposta->json() ?? [];
+        $dados = $resposta->json();
+        $dados = is_array($dados) ? $dados : [];
 
         if ($resposta->successful()) {
             return $this->autorizada($dados, $idDps);
@@ -182,7 +224,7 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
         $chave = $this->texto($dados, 'chaveAcesso') ?? ($xml !== null ? $this->chaveDoXml($xml) : null);
 
         // Sucesso sem chave não prova nada: tratar como dúvida e consultar.
-        if ($chave === null) {
+        if (!$this->chaveValida($chave)) {
             return ResultadoEmissao::incerta($idDps, 'A Sefin respondeu sucesso sem a chave de acesso.');
         }
 
@@ -193,6 +235,11 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
             $xml,
             alertas: $this->listaDeErros($dados, 'alertas'),
         );
+    }
+
+    private function chaveValida(?string $chave): bool
+    {
+        return $chave !== null && preg_match('/\A[0-9]{6}[0-9A-Z]{14}[0-9]{30}\z/', $chave) === 1;
     }
 
     private function motivoHttp(int $status): string
@@ -256,7 +303,7 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
             return null;
         }
         $binario = base64_decode($base64, true);
-        $xml = $binario === false ? false : @gzdecode($binario);
+        $xml = $binario === false ? false : @gzdecode($binario, 2 * 1024 * 1024);
 
         return $xml === false ? null : $xml;
     }

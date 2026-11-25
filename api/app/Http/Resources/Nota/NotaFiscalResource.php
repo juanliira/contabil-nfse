@@ -50,6 +50,9 @@ class NotaFiscalResource extends JsonResource
                 'mensagem' => $this->rejeicao_mensagem,
                 'erros' => $this->erros ?? [],
             ],
+            'municipioPrestacaoIbge' => isset($fiscal['municipio_prestacao']) ? (string) $fiscal['municipio_prestacao'] : null,
+            'cancelamentoPendente' => $this->cancelamento_pendente !== null,
+            'recuperandoXml' => $this->recuperar_xml_em !== null,
             'cancelamento' => $this->cancelada_em === null ? null : [
                 'em' => $this->cancelada_em->toIso8601String(),
                 'codigoMotivo' => $this->motivo_cancelamento_codigo,

@@ -17,9 +17,11 @@ class EmitirNotaJob implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
+    public const int TEMPO_LIMITE = 180;
+
     public int $tries = 1;
 
-    public int $timeout = 120;
+    public int $timeout = self::TEMPO_LIMITE;
 
     /**
      * O lock de "único" expira: se o job se perder (worker morto), a rede de segurança

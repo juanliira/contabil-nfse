@@ -37,13 +37,17 @@ final class EmissorNfseFalso implements EmissorNfseInterface
     /** @var list<string> pedidos de evento recebidos */
     public array $eventos = [];
 
-    /** @var array<string, true> chave:tipo dos eventos registrados */
+    /** @var array<string, string> XML por chave e tipo do evento */
     private array $registrados = [];
 
     public function __construct(public SituacaoEmissaoEnum $cenario = SituacaoEmissaoEnum::AUTORIZADA) {}
 
     public function registrarEvento(string $chaveAcesso, string $pedidoAssinado, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEvento
     {
+        if ($ambiente === AmbienteEmissaoEnum::PRODUCAO && !app()->runningUnitTests()) {
+            return new ResultadoEvento(ResultadoEvento::REJEITADO, erros: [$this->erroDeAmbiente()]);
+        }
+
         $this->eventos[] = $pedidoAssinado;
         $tipo = preg_match('/Id="PRE\d{50}(\d{6})"/', $pedidoAssinado, $m) === 1 ? $m[1] : '000000';
 
@@ -51,23 +55,32 @@ final class EmissorNfseFalso implements EmissorNfseInterface
             return new ResultadoEvento(ResultadoEvento::REJEITADO, erros: [new ErroSefin('E1801', 'Prazo para cancelamento da NFS-e expirado.')]);
         }
         if ($this->cenarioEvento === ResultadoEvento::REGISTRADO || $this->eventoIncertoRegistra) {
-            $this->registrados["{$chaveAcesso}:{$tipo}"] = true;
+            $pedido = preg_replace('/^<\?xml[^?]+\?>\s*/', '', $pedidoAssinado);
+            $data = now()->toIso8601String();
+            $this->registrados["{$chaveAcesso}:{$tipo}"] = '<evento xmlns="http://www.sped.fazenda.gov.br/nfse">'
+                .'<infEvento Id="EVT'.$chaveAcesso.$tipo.'001"><dhProc>'.$data.'</dhProc>'.$pedido.'</infEvento></evento>';
         }
 
         return $this->cenarioEvento === ResultadoEvento::REGISTRADO
-            ? new ResultadoEvento(ResultadoEvento::REGISTRADO, '<evento xmlns="http://www.sped.fazenda.gov.br/nfse"><infEvento Id="EVT'.$chaveAcesso.$tipo.'001"/></evento>')
+            ? new ResultadoEvento(ResultadoEvento::REGISTRADO, $this->registrados["{$chaveAcesso}:{$tipo}"])
             : new ResultadoEvento(ResultadoEvento::INCERTO);
     }
 
-    public function eventoRegistrado(string $chaveAcesso, string $tipoEvento, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?bool
+    public function consultarEvento(string $chaveAcesso, string $tipoEvento, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEvento
     {
-        return isset($this->registrados["{$chaveAcesso}:{$tipoEvento}"]);
+        $xml = $this->registrados["{$chaveAcesso}:{$tipoEvento}"] ?? null;
+
+        return $xml === null ? new ResultadoEvento(ResultadoEvento::NAO_ENCONTRADO) : new ResultadoEvento(ResultadoEvento::REGISTRADO, $xml);
     }
 
     public function emitir(string $dpsAssinada, string $idDps, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEmissao
     {
+        if ($ambiente === AmbienteEmissaoEnum::PRODUCAO && !app()->runningUnitTests()) {
+            return new ResultadoEmissao(SituacaoEmissaoEnum::REJEITADA, $idDps, erros: [$this->erroDeAmbiente()]);
+        }
+
         $this->enviadas[] = $dpsAssinada;
-        $this->dpsRecebidas[$idDps] = $dpsAssinada;
+        $this->dpsRecebidas[$idDps] = isset($this->geradas[$idDps]) ? $this->dpsRecebidas[$idDps] : $dpsAssinada;
 
         return match ($this->cenario) {
             SituacaoEmissaoEnum::AUTORIZADA => $this->gerar($idDps),
@@ -101,6 +114,11 @@ final class EmissorNfseFalso implements EmissorNfseInterface
     public function consultarConvenio(string $municipioIbge, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?array
     {
         return ['parametrosConvenio' => ['aderenteAmbienteNacional' => 1, 'aderenteEmissorNacional' => $this->aderenteEmissorNacional]];
+    }
+
+    private function erroDeAmbiente(): ErroSefin
+    {
+        return new ErroSefin('EMISSOR_SIMULADO', 'O emissor simulado só pode operar no ambiente de testes.');
     }
 
     private function gerar(string $idDps): ResultadoEmissao

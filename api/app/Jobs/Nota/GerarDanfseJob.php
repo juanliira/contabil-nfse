@@ -33,7 +33,7 @@ class GerarDanfseJob implements ShouldQueue
         }
 
         $documentos->gerarPdf($nota);
-        $this->seguirParaOEmail($nota);
+        $this->seguirParaOEmail($nota->refresh());
     }
 
     /** Sem PDF depois de todas as tentativas, o tomador recebe ao menos o XML. */

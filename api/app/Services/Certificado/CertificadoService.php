@@ -6,6 +6,7 @@ namespace App\Services\Certificado;
 
 use App\Enums\Auditoria\AcaoAuditoriaEnum;
 use App\Enums\Permissao\PapelEnum;
+use App\Exceptions\BusinessException;
 use App\Exceptions\Certificado\CertificadoInvalidoException;
 use App\Exceptions\Certificado\CertificadoNaoEncontradoException;
 use App\Exceptions\Certificado\LimiteRevelacaoCertificadoException;
@@ -58,7 +59,9 @@ readonly class CertificadoService implements CertificadoServiceInterface
 
         $caminho = "contas/{$empresa->conta_id}/empresas/{$empresa->id}/certificados/".Str::uuid().'.pfx.cifrado';
         $disco = Storage::disk(MidiaService::disco());
-        $disco->put($caminho, $arquivoCifrado);
+        if (!$disco->put($caminho, $arquivoCifrado)) {
+            throw new BusinessException('Não foi possível guardar o certificado. Tente novamente.', 'CERTIFICADO_ARMAZENAMENTO_INDISPONIVEL', 503);
+        }
 
         try {
             return $this->repositorio->substituir($empresa, [

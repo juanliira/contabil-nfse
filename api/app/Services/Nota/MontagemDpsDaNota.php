@@ -32,7 +32,11 @@ final class MontagemDpsDaNota
             numero: $nota->numero_dps,
             municipioEmissor: (string) $fiscal['municipio_emissor'],
             cnpjPrestador: (string) $fiscal['cnpj_prestador'],
-            inscricaoMunicipal: $fiscal['inscricao_municipal'] ?? null,
+            inscricaoMunicipal: match ($nota->correcao_im_dps) {
+                'E0120' => null,
+                'E0116' => $fiscal['inscricao_municipal_cadastrada'] ?? null,
+                default => $fiscal['inscricao_municipal'] ?? null,
+            },
             municipioPrestacao: (string) $fiscal['municipio_prestacao'],
             codigoTributacaoNacional: (string) $fiscal['codigo_tributacao_nacional'],
             codigoNbs: $fiscal['codigo_nbs'] ?? null,

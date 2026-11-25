@@ -10,6 +10,7 @@ export type Permissao =
   | "textos.gerenciar"
   | "certificado.gerenciar"
   | "certificado.revelar"
+  | "certificado.baixar"
   | "notas.ver"
   | "notas.emitir"
   | "notas.cancelar";
@@ -287,6 +288,9 @@ export interface NotaFiscal {
   tomador: { tipo: TipoTomador; documento: string; nome: string; email: string | null } | null;
   atividade: { id: number | null; codigoTributacaoNacional: string | null; itemListaServico: string | null; descricao: string | null };
   rejeicao: { codigo: string; mensagem: string | null; erros: ErroSefin[] } | null;
+  municipioPrestacaoIbge: string | null;
+  cancelamentoPendente: boolean;
+  recuperandoXml: boolean;
   cancelamento: { em: string; codigoMotivo: string | null; motivo: string | null } | null;
   substituiNotaId: number | null;
   temXml: boolean;
@@ -327,6 +331,24 @@ export interface TotalMes {
   notas: number;
 }
 
+export interface AgendamentoNota {
+  id: number;
+  empresaId: number;
+  empresaNome: string;
+  ambiente: AmbienteEmissao;
+  valor: string;
+  descricao: string;
+  tomadorNome: string | null;
+  diaDoMes: number;
+  inicio: string;
+  fim: string | null;
+  proximaEmissao: string | null;
+  pausado: boolean;
+  falha: string | null;
+  ultimaNotaId: number | null;
+  ultimaNotaStatus: StatusNota | null;
+}
+
 export interface ResumoEmpresa {
   /** "AAAA-MM". */
   competencia: string;
@@ -336,12 +358,14 @@ export interface ResumoEmpresa {
   /** null quando não há nota autorizada no mês (nada a estimar). */
   das: EstimativaImposto | null;
   receita12Meses: string;
+  agendamentosComFalha: AgendamentoNota[];
 }
 
 export interface ResumoCarteira {
   competencia: string;
   mes: TotalMes;
   incertas: number;
+  agendamentosComFalha: AgendamentoNota[];
   rejeitadas: NotaFiscal[];
   incertasSemResposta: NotaFiscal[];
   recentes: NotaFiscal[];

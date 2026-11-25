@@ -34,7 +34,7 @@ export function codigoTotp(segredo: string, passo = Math.floor(Date.now() / 1000
 let ultimoPasso = 0;
 const passoAtual = () => Math.floor(Date.now() / 1000 / 30);
 
-async function proximoCodigo(segredo: string): Promise<string> {
+export async function proximoCodigo(segredo: string): Promise<string> {
   const passo = Math.max(passoAtual(), ultimoPasso + 1);
   // A API aceita até um passo à frente; além disso, espera a virada do relógio.
   const espera = (passo - 1) * 30_000 - Date.now();

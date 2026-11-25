@@ -6,6 +6,8 @@ namespace App\Console\Commands;
 
 use App\Jobs\Nota\ConsultarNotaIncertaJob;
 use App\Jobs\Nota\EmitirNotaJob;
+use App\Jobs\Nota\ReconciliarDocumentosNotaJob;
+use App\Models\NotaFiscal;
 use App\Repositories\Nota\Contracts\NotaFiscalRepositoryInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -33,7 +35,13 @@ class ConsultarNotasIncertasCommand extends Command
         $paradas = $notas->processandoParadas($agora->subMinutes((int) config('nfse.processando_parada_minutos', 5)), $limite);
         $paradas->each(fn (int $id) => EmitirNotaJob::dispatch($id));
 
-        $this->info("Consultas enfileiradas: {$incertas->count()}. Notas paradas retomadas: {$paradas->count()}.");
+        $pendentes = NotaFiscal::query()->withoutGlobalScopes()
+            ->where(fn ($q) => $q->where('reconciliar_cancelamento_em', '<=', $agora)->orWhere('recuperar_xml_em', '<=', $agora))
+            ->orderByRaw('LEAST(reconciliar_cancelamento_em, recuperar_xml_em)')
+            ->limit($limite)->pluck('id');
+        $pendentes->each(fn (int $id) => ReconciliarDocumentosNotaJob::dispatch($id));
+
+        $this->info("Consultas enfileiradas: {$incertas->count()}. Notas paradas retomadas: {$paradas->count()}. Documentos e eventos pendentes: {$pendentes->count()}.");
 
         return self::SUCCESS;
     }

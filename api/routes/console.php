@@ -10,3 +10,6 @@ Schedule::command('certificados:avisar-vencimento')->dailyAt('08:00');
 Schedule::command('certificados:apagar-substituidos')->dailyAt('04:20');
 // RN4: notas incertas são decididas por consulta à Sefin, nunca por reenvio às cegas.
 Schedule::command('notas:consultar-incertas')->everyMinute()->withoutOverlapping();
+
+// RN11: também encontra agendamentos criados ou retomados depois das 08h no dia da emissão.
+Schedule::command('notas:emitir-agendadas')->everyMinute()->between('08:00', '23:59')->withoutOverlapping(60);

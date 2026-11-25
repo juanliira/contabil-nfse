@@ -24,13 +24,14 @@ interface Props {
   empresa: Empresa;
   podeEnviar: boolean;
   podeRevelar: boolean;
+  podeBaixar: boolean;
 }
 
 /**
  * Certificado A1 da empresa (ESPECIFICACAO §8, RN12). Quem envia é o escritório (D12);
- * o cliente consulta, vê a senha e baixa (D4). Senha e arquivo nunca entram no cache.
+ * a senha e o arquivo exigem permissões distintas e reautenticação.
  */
-export function AbaCertificado({ contaId, empresa, podeEnviar, podeRevelar }: Props) {
+export function AbaCertificado({ contaId, empresa, podeEnviar, podeRevelar, podeBaixar }: Props) {
   const queryClient = useQueryClient();
   const mostrarErro = useErroApi();
   const { toast } = useToast();
@@ -124,10 +125,10 @@ export function AbaCertificado({ contaId, empresa, podeEnviar, podeRevelar }: Pr
               )}
             </dl>
 
-            {podeRevelar && (
+            {(podeRevelar || podeBaixar) && (
               <div className="space-y-3 border-t pt-4">
-                <p className="text-[13px] text-muted-foreground">Ver a senha e baixar o arquivo pedem sua senha de novo e ficam registrados na auditoria.</p>
-                {senhaVisivel !== null ? (
+                <p className="text-[13px] text-muted-foreground">O acesso à senha ou ao arquivo exige reautenticação e fica registrado na auditoria.</p>
+                {podeRevelar && senhaVisivel !== null && (
                   <div className="flex flex-wrap items-center gap-2">
                     <code className="num rounded-md border bg-muted/40 px-2 py-1 font-mono text-[14px]" aria-label="Senha do certificado">
                       {senhaVisivel}
@@ -141,18 +142,21 @@ export function AbaCertificado({ contaId, empresa, podeEnviar, podeRevelar }: Pr
                       Esconder
                     </Button>
                   </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {podeRevelar && senhaVisivel === null && (
                     <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => void verSenha()} disabled={ocupado}>
                       <Eye className="h-4 w-4" aria-hidden="true" />
                       Ver senha
                     </Button>
+                  )}
+                  {podeBaixar && (
                     <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => void baixar()} disabled={ocupado}>
                       <Download className="h-4 w-4" aria-hidden="true" />
                       Baixar arquivo
                     </Button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             )}
           </CardContent>

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Nota;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Nota\AgendamentoNotaResource;
 use App\Http\Resources\Nota\EstimativaResource;
 use App\Http\Resources\Nota\NotaFiscalResource;
 use App\Http\Responses\ApiResponseFactory;
 use App\Services\Empresa\Contracts\EmpresaServiceInterface;
+use App\Services\Nota\AgendamentoNotaService;
 use App\Services\Nota\ResumoNotasService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +22,7 @@ class ResumoNotasController extends Controller
     public function __construct(
         private readonly EmpresaServiceInterface $empresaService,
         private readonly ResumoNotasService $resumo,
+        private readonly AgendamentoNotaService $agendamentos,
     ) {}
 
     public function daEmpresa(Request $request, string $contaExternalId, int $empresaId): JsonResponse
@@ -34,6 +37,7 @@ class ResumoNotasController extends Controller
             'historico' => $r['historico'],
             'das' => $r['das'] !== null ? EstimativaResource::make($r['das']) : null,
             'receita12Meses' => $r['receita12Meses'],
+            'agendamentosComFalha' => AgendamentoNotaResource::collection($this->agendamentos->pendencias($request->user(), $empresa)),
         ], mensagem: 'Resumo da empresa.');
     }
 
@@ -45,6 +49,7 @@ class ResumoNotasController extends Controller
             'competencia' => $r['competencia'],
             'mes' => $r['mes'],
             'incertas' => $r['incertas'],
+            'agendamentosComFalha' => AgendamentoNotaResource::collection($this->agendamentos->pendencias($request->user())),
             'rejeitadas' => NotaFiscalResource::collection($r['rejeitadas']),
             'incertasSemResposta' => NotaFiscalResource::collection($r['incertasSemResposta']),
             'recentes' => NotaFiscalResource::collection($r['recentes']),

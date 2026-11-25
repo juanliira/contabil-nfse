@@ -165,8 +165,6 @@ class CertificadoTest extends TestCase
     {
         Sanctum::actingAs($this->dono);
         $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA))->assertCreated();
-        // O cliente da empresa vê a senha (D4), sempre com reautenticação explícita.
-        Sanctum::actingAs($this->cliente);
 
         $this->postJson($this->urlEmpresa($this->empresa, '/certificado/revelar-senha'))
             ->assertForbidden()
@@ -176,13 +174,14 @@ class CertificadoTest extends TestCase
         $this->withSession(['reautenticado_em' => now()->getTimestamp()]);
         $this->postJson($this->urlEmpresa($this->empresa, '/certificado/revelar-senha'))->assertForbidden();
 
-        $this->postJson('/api/user/reautenticar', ['senha' => 'password'])->assertOk();
+        $this->reautenticado();
         $this->postJson($this->urlEmpresa($this->empresa, '/certificado/revelar-senha'))
             ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('payload.senha', self::SENHA);
 
         $registro = Auditoria::query()->withoutGlobalScopes()->where('event', 'certificado_senha_revelada')->sole();
-        $this->assertSame($this->cliente->id, $registro->user_id);
+        $this->assertSame($this->dono->id, $registro->user_id);
         $this->assertSame($this->dono->conta_id, $registro->conta_id);
     }
 
@@ -210,7 +209,6 @@ class CertificadoTest extends TestCase
     {
         Sanctum::actingAs($this->dono);
         $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA))->assertCreated();
-        Sanctum::actingAs($this->cliente);
         $this->reautenticado();
 
         foreach (range(1, 10) as $ignorado) {
@@ -232,8 +230,21 @@ class CertificadoTest extends TestCase
         $this->reautenticado();
 
         $this->getJson($this->urlEmpresa($this->empresa, '/certificado'))->assertNotFound();
-        $this->postJson($this->urlEmpresa($this->empresa, '/certificado/revelar-senha'))->assertNotFound();
-        $this->get($this->urlEmpresa($this->empresa, '/certificado/arquivo'), ['Accept' => 'application/json'])->assertNotFound();
+        $this->postJson($this->urlEmpresa($this->empresa, '/certificado/revelar-senha'))->assertForbidden();
+        $this->get($this->urlEmpresa($this->empresa, '/certificado/arquivo'), ['Accept' => 'application/json'])->assertForbidden();
+    }
+
+    #[Test]
+    public function cliente_vinculado_ve_os_metadados_mas_nao_exporta_o_a1(): void
+    {
+        Sanctum::actingAs($this->dono);
+        $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA))->assertCreated();
+
+        Sanctum::actingAs($this->cliente);
+        $this->reautenticado();
+        $this->getJson($this->urlEmpresa($this->empresa, '/certificado'))->assertOk();
+        $this->postJson($this->urlEmpresa($this->empresa, '/certificado/revelar-senha'))->assertForbidden();
+        $this->getJson($this->urlEmpresa($this->empresa, '/certificado/arquivo'))->assertForbidden();
     }
 
     #[Test]

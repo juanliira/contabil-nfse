@@ -53,7 +53,7 @@ class EmitirNotaRequest extends FormRequest
         ];
 
         return [
-            'referencia' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9:_-]+$/'],
+            'referencia' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9:_-]+$/', 'not_regex:/^agendamento:/'],
             'tomador' => ['nullable', 'array'],
             'tomador.documento' => ['required_with:tomador', 'string', 'cpf_ou_cnpj'],
             'tomador.nome' => ['required_with:tomador', 'string', 'max:300'],
@@ -64,6 +64,7 @@ class EmitirNotaRequest extends FormRequest
             'descricao' => ['required', 'string', 'max:2000', 'not_regex:/^\s*$/'],
             'competencia' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'issRetido' => ['boolean'],
+            'municipioPrestacaoIbge' => ['nullable', 'digits:7'],
             'obra' => ['nullable', 'array'],
             'obra.cno' => ['nullable', 'string', 'max:30'],
             ...$endereco('obra.endereco'),

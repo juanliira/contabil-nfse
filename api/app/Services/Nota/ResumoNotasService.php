@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Nota;
 
-use App\Enums\Empresa\AnexoSimplesEnum;
 use App\Models\Empresa;
 use App\Models\NotaFiscal;
 use App\Models\User;
@@ -48,7 +47,7 @@ final readonly class ResumoNotasService
             'mesAnterior' => $totais[$mes->subMonth()->format('Y-m')] ?? ['faturamento' => '0.00', 'notas' => 0],
             'historico' => $this->historico($totais, $mes),
             // DAS do mês sobre o faturamento do mês, com a alíquota da receita dos 12 meses anteriores.
-            'das' => $doMes['notas'] === 0 ? null : $this->calculadora->estimar($empresa->anexo_simples ?? AnexoSimplesEnum::III, $receita12, $doMes['faturamento'], $mes),
+            'das' => $doMes['notas'] === 0 || $empresa->anexo_simples === null ? null : $this->calculadora->estimar($empresa->anexo_simples, $receita12, $doMes['faturamento'], $mes),
             'receita12Meses' => $receita12,
         ];
     }

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { SEGREDO_DONO_DEMO, entrar, sair } from "./helpers";
+import { SEGREDO_DONO_DEMO, entrar, proximoCodigo, sair } from "./helpers";
 import { CAMINHO_CERTIFICADO_E2E, SENHA_CERTIFICADO_E2E } from "./setup";
 
 test("dono cadastra empresa, a atividade e vê as pendências diminuírem", async ({ page }) => {
@@ -41,7 +41,7 @@ test("dono cadastra empresa, a atividade e vê as pendências diminuírem", asyn
   await expect(pendencias).not.toContainText("Cadastre ao menos uma atividade");
 });
 
-test("escritório envia o certificado; o cliente não envia, mas vê a senha depois de confirmar a própria senha", async ({ page }) => {
+test("dono envia e exporta o A1 após reautenticação; o cliente consulta os metadados", async ({ page }) => {
   // O cliente ainda não tem certificado e não tem como enviar (D12).
   await entrar(page, "cliente@demo.local");
   await page.getByRole("link", { name: "Minha empresa" }).first().click();
@@ -65,16 +65,10 @@ test("escritório envia o certificado; o cliente não envia, mas vê a senha dep
   await page.getByLabel("Senha do certificado").fill(SENHA_CERTIFICADO_E2E);
   await page.getByRole("button", { name: "Enviar certificado" }).click();
   await expect(page.getByText("Certificado válido")).toBeVisible();
-  await sair(page);
-
-  // O cliente vê a senha só depois de confirmar a própria senha (entrar há pouco não basta).
-  await entrar(page, "cliente@demo.local");
-  await page.goto("/empresas");
-  await page.getByRole("tab", { name: "Certificado" }).click();
-  await expect(page.getByText("Certificado válido")).toBeVisible();
   await page.getByRole("button", { name: "Ver senha" }).click();
   await expect(page.getByRole("heading", { name: "Confirme que é você" })).toBeVisible();
   await page.getByLabel("Senha", { exact: true }).fill("password");
+  await page.getByLabel("Código", { exact: true }).fill(await proximoCodigo(SEGREDO_DONO_DEMO));
   await page.getByRole("button", { name: "Confirmar" }).click();
   await expect(page.getByLabel("Senha do certificado", { exact: true }).filter({ hasText: SENHA_CERTIFICADO_E2E })).toBeVisible();
 
@@ -82,6 +76,14 @@ test("escritório envia o certificado; o cliente não envia, mas vê a senha dep
   await page.getByRole("button", { name: "Esconder" }).click();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Baixar arquivo" }).click()]);
   expect(download.suggestedFilename()).toBe("certificado-11222333000181.pfx");
+  await sair(page);
+
+  await entrar(page, "cliente@demo.local");
+  await page.goto("/empresas");
+  await page.getByRole("tab", { name: "Certificado" }).click();
+  await expect(page.getByText("Certificado válido")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ver senha" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Baixar arquivo" })).toHaveCount(0);
 });
 
 test("cliente vê os dados da empresa sem poder editar", async ({ page }) => {

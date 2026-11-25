@@ -11,6 +11,7 @@ use App\Integrations\Danfse\SituacaoDanfseEnum;
 use App\Models\NotaFiscal;
 use App\Repositories\Nota\Contracts\NotaFiscalRepositoryInterface;
 use App\Services\Midia\MidiaService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /** XML e PDF da nota no bucket privado (RN10). O PDF sai do XML pelo gerador oficial (D17). */
@@ -23,7 +24,21 @@ final readonly class DocumentosNotaService
 
     public function xml(NotaFiscal $nota): ?string
     {
-        return $nota->xml_caminho !== null ? Storage::disk(MidiaService::disco())->get($nota->xml_caminho) : null;
+        if ($nota->xml_caminho === null) {
+            return null;
+        }
+
+        $xml = Storage::disk(MidiaService::disco())->get($nota->xml_caminho);
+        if ($xml === null && $nota->chave_acesso !== null) {
+            DB::transaction(function () use ($nota): void {
+                $travada = $this->notas->travar($nota->id);
+                if ($travada?->xml_caminho === $nota->xml_caminho) {
+                    $this->notas->atualizar($travada, ['xml_caminho' => null, 'recuperar_xml_em' => now()]);
+                }
+            });
+        }
+
+        return $xml;
     }
 
     /** PDF guardado; se ainda não existe (gerador fora do ar na autorização), gera agora. */
@@ -55,10 +70,20 @@ final readonly class DocumentosNotaService
         });
 
         $caminho = "contas/{$nota->conta_id}/empresas/{$nota->empresa_id}/notas/{$nota->id}/danfse-{$nota->chave_acesso}-{$nota->status->value}.pdf";
-        Storage::disk(MidiaService::disco())->put($caminho, $pdf);
-        $this->notas->atualizar($nota, ['pdf_caminho' => $caminho]);
+        if (!Storage::disk(MidiaService::disco())->put($caminho, $pdf)) {
+            throw new DanfseIndisponivelException;
+        }
 
-        return $pdf;
+        return DB::transaction(function () use ($nota, $caminho, $pdf): ?string {
+            $travada = $this->notas->travar($nota->id);
+            if ($travada === null || $travada->status !== $nota->status) {
+                return null;
+            }
+
+            $this->notas->atualizar($travada, ['pdf_caminho' => $caminho]);
+
+            return $pdf;
+        });
     }
 
     public function nomeArquivo(NotaFiscal $nota, string $extensao): string

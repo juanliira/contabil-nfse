@@ -167,7 +167,7 @@ export default function EmpresaDetalhe() {
           <AbaTextos contaId={contaId} empresaId={e.id} podeEditar={can("textos.gerenciar")} />
         </TabsContent>
         <TabsContent value="certificado">
-          <AbaCertificado contaId={contaId} empresa={e} podeEnviar={can("certificado.gerenciar")} podeRevelar={can("certificado.revelar")} />
+          <AbaCertificado contaId={contaId} empresa={e} podeEnviar={can("certificado.gerenciar")} podeRevelar={can("certificado.revelar")} podeBaixar={can("certificado.baixar")} />
         </TabsContent>
         {gerencia && (
           <TabsContent value="clientes">

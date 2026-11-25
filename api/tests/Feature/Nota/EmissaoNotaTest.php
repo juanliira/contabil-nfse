@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Nota;
 
+use App\Enums\Empresa\AmbienteEmissaoEnum;
 use App\Enums\Permissao\PapelEnum;
 use App\Integrations\Nfse\EmissorNfseFalso;
 use App\Integrations\Nfse\EmissorNfseInterface;
+use App\Integrations\Nfse\ErroSefin;
+use App\Integrations\Nfse\ResultadoEmissao;
 use App\Integrations\Nfse\SituacaoEmissaoEnum;
 use App\Jobs\Nota\EmitirNotaJob;
 use App\Models\Atividade;
@@ -77,9 +80,182 @@ class EmissaoNotaTest extends TestCase
         ]);
     }
 
+    private function agendar(array $extra = [])
+    {
+        $this->actingAs($this->cliente)->withSession(['reautenticado_em' => now()->timestamp]);
+
+        return $this->postJson($this->urlEmpresa($this->empresa, '/agendamentos'), [
+            'referencia' => (string) Str::uuid(), 'atividadeId' => $this->atividade->id,
+            'valor' => '1500.00', 'descricao' => 'Serviço de {mes} de {ano} ({competencia}), anterior {mes_anterior}',
+            'diaDoMes' => 31, 'municipioPrestacaoIbge' => $this->empresa->municipio_ibge,
+            ...$extra,
+        ]);
+    }
+
+    #[Test]
+    public function agenda_mensal_emite_no_dia_uma_vez_por_competencia(): void
+    {
+        $inicio = now()->addMonthNoOverflow()->startOfMonth();
+        while ($inicio->daysInMonth === 31) {
+            $inicio->addMonth();
+        }
+        $dia = $inicio->endOfMonth();
+        $fim = $dia->copy()->addMonthNoOverflow()->endOfMonth();
+        $referencia = (string) Str::uuid();
+        $id = $this->agendar(['inicio' => $inicio->toDateString(), 'fim' => $fim->toDateString(), 'referencia' => $referencia])
+            ->assertCreated()->assertJsonPath('payload.proximaEmissao', $dia->toDateString())->json('payload.id');
+        $this->agendar(['inicio' => $inicio->toDateString(), 'referencia' => $referencia])
+            ->assertOk()->assertJsonPath('payload.id', $id);
+
+        $this->travelTo($dia->copy()->subDay());
+        $this->artisan('notas:emitir-agendadas')->assertSuccessful();
+        $this->assertDatabaseCount('notas_fiscais', 0);
+
+        $this->travelTo($dia);
+        $this->artisan('notas:emitir-agendadas')->assertSuccessful();
+        $this->artisan('notas:emitir-agendadas')->assertSuccessful();
+        $nota = $this->nota();
+        $this->assertSame('autorizada', $nota->status->value);
+        $this->assertSame($dia->toDateString(), $nota->competencia->toDateString());
+        $this->assertSame("agendamento:{$id}:".$dia->format('Y-m'), $nota->referencia);
+        $this->assertSame($id, $nota->agendamento_id);
+        $this->assertStringContainsString($dia->format('m/Y'), $nota->descricao);
+        $this->assertStringNotContainsString('{', $nota->descricao);
+        $this->assertCount(1, $this->emissor->enviadas);
+        $this->assertDatabaseCount('notas_fiscais', 1);
+        $this->getJson('/api/conta/'.$this->dono->conta->external_id.'/agendamentos')->assertOk()
+            ->assertJsonPath('payload.0.ultimaNotaId', $nota->id);
+
+        $this->travelTo($fim);
+        $this->artisan('notas:emitir-agendadas')->assertSuccessful();
+        $this->artisan('notas:emitir-agendadas')->assertSuccessful();
+        $this->assertDatabaseCount('notas_fiscais', 2);
+        $this->assertCount(2, $this->emissor->enviadas);
+        $this->assertSame("agendamento:{$id}:".$fim->format('Y-m'), $this->nota()->referencia);
+        $this->getJson('/api/conta/'.$this->dono->conta->external_id.'/agendamentos')->assertOk()
+            ->assertJsonPath('payload.0.proximaEmissao', null);
+    }
+
+    #[Test]
+    public function pausa_e_retomada_preservam_o_proximo_mes_sem_emitir_competencia_passada(): void
+    {
+        $inicio = now()->addMonthNoOverflow()->startOfMonth();
+        $id = $this->agendar(['inicio' => $inicio->toDateString(), 'diaDoMes' => 1])->assertCreated()->json('payload.id');
+        $url = $this->urlEmpresa($this->empresa, "/agendamentos/{$id}");
+        $this->patchJson($url, ['pausado' => true])->assertOk()->assertJsonPath('payload.pausado', true);
+        $this->travelTo($inicio->copy()->addDay());
+        $this->artisan('notas:emitir-agendadas')->assertSuccessful();
+        $this->assertDatabaseCount('notas_fiscais', 0);
+
+        $this->withSession(['reautenticado_em' => now()->timestamp]);
+        $this->patchJson($url, ['pausado' => false])->assertOk()
+            ->assertJsonPath('payload.proximaEmissao', $inicio->copy()->addMonth()->toDateString());
+        $this->artisan('notas:emitir-agendadas')->assertSuccessful();
+        $this->assertDatabaseCount('notas_fiscais', 0);
+    }
+
+    #[Test]
+    public function rejeicao_agendada_vira_pendencia_para_cliente_e_escritorio(): void
+    {
+        $id = $this->agendar(['diaDoMes' => now()->day])->assertCreated()->json('payload.id');
+        $this->emissor->cenario = SituacaoEmissaoEnum::REJEITADA;
+        $this->artisan('notas:emitir-agendadas')->assertSuccessful();
+        $this->getJson($this->urlEmpresa($this->empresa, '/notas/resumo'))->assertOk()
+            ->assertJsonPath('payload.agendamentosComFalha.0.id', $id)
+            ->assertJsonPath('payload.agendamentosComFalha.0.ultimaNotaStatus', 'rejeitada');
+        $this->actingAs($this->dono)->getJson('/api/conta/'.$this->dono->conta->external_id.'/notas/resumo')->assertOk()
+            ->assertJsonPath('payload.agendamentosComFalha.0.id', $id);
+    }
+
+    #[Test]
+    public function troca_de_ambiente_impede_emissao_automatica_e_cliente_alheio_nao_pausa(): void
+    {
+        $id = $this->agendar(['diaDoMes' => now()->day])->assertCreated()->json('payload.id');
+        $outro = $this->criarUsuario(PapelEnum::CLIENTE, $this->dono->conta);
+        $this->actingAs($outro)->patchJson($this->urlEmpresa($this->empresa, "/agendamentos/{$id}"), ['pausado' => true])->assertNotFound();
+        $this->getJson('/api/conta/'.$this->dono->conta->external_id.'/agendamentos')->assertOk()->assertJsonCount(0, 'payload');
+
+        $this->empresa->update(['ambiente_emissao' => AmbienteEmissaoEnum::PRODUCAO]);
+        $this->artisan('notas:emitir-agendadas')->assertSuccessful();
+        $this->assertDatabaseCount('notas_fiscais', 0);
+        $this->actingAs($this->cliente)->getJson($this->urlEmpresa($this->empresa, '/notas/resumo'))->assertOk()
+            ->assertJsonPath('payload.agendamentosComFalha.0.id', $id);
+    }
+
     private function nota(): NotaFiscal
     {
         return NotaFiscal::query()->withoutGlobalScopes()->latest('id')->firstOrFail();
+    }
+
+    #[Test]
+    public function e0120_reenvia_sem_im_e_guarda_a_regra_para_a_proxima_nota(): void
+    {
+        $emissor = $this->partialMock(EmissorNfseInterface::class);
+        $emissor->shouldReceive('consultarConvenio')->andReturn(['parametrosConvenio' => ['aderenteEmissorNacional' => 1]]);
+        $emissor->shouldReceive('emitir')->once()->ordered()->andReturnUsing(function ($xml, $id) {
+            $this->assertStringContainsString('<IM>'.$this->empresa->inscricao_municipal.'</IM>', $xml);
+
+            return new ResultadoEmissao(SituacaoEmissaoEnum::REJEITADA, $id, erros: [new ErroSefin('E0120', 'IM não deve ser informada.')]);
+        });
+        $emissor->shouldReceive('emitir')->twice()->ordered()->andReturnUsing(function ($xml, $id, $ambiente, $credencial) {
+            $this->assertStringNotContainsString('<IM>', $xml);
+
+            return $this->emissor->emitir($xml, $id, $ambiente, $credencial);
+        });
+
+        $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+        $this->assertSame('autorizada', $nota->status->value);
+        $this->assertStringContainsString('Id="'.$nota->id_dps.'"', $this->emissor->enviadas[0]);
+        $this->assertSame(2, $this->empresa->refresh()->proximo_numero_dps);
+        $this->assertDatabaseHas('contextos_emissao', ['empresa_id' => $this->empresa->id, 'ambiente' => $nota->ambiente->value, 'informar_im' => false]);
+        $this->assertSame('E0120', $nota->correcao_im_dps);
+        $this->assertNotNull($nota->dados_fiscais['inscricao_municipal']);
+        $this->assertNotNull($this->empresa->inscricao_municipal);
+
+        $this->emitir($this->cliente)->assertCreated();
+        $this->assertSame('autorizada', $this->nota()->status->value);
+    }
+
+    #[Test]
+    public function xml_e_recuperado_depois_de_falha_no_bucket_sem_reemitir(): void
+    {
+        $disco = Storage::disk('s3');
+        $armazenamento = \Mockery::mock($disco);
+        $armazenamento->shouldReceive('put')->once()->with(\Mockery::pattern('/\/nfse-[0-9]+\.xml$/'), \Mockery::type('string'))
+            ->andReturnFalse();
+        Storage::set('s3', $armazenamento);
+
+        $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+        $this->assertSame('autorizada', $nota->status->value);
+        $this->assertNull($nota->xml_caminho);
+        $this->assertNotNull($nota->recuperar_xml_em);
+
+        Storage::set('s3', $disco);
+        $this->travel(2)->minutes();
+        $this->artisan('notas:consultar-incertas')->assertSuccessful();
+
+        $nota->refresh();
+        $this->assertNull($nota->recuperar_xml_em);
+        Storage::disk('s3')->assertExists($nota->xml_caminho);
+        $this->assertCount(1, $this->emissor->enviadas);
+    }
+
+    #[Test]
+    public function ambiente_de_teste_nao_altera_rbt12_de_producao_e_local_e_explicito(): void
+    {
+        $this->emitir($this->cliente, ['competencia' => now()->subMonthNoOverflow()->toDateString()])->assertCreated();
+        $this->empresa->update(['ambiente_emissao' => AmbienteEmissaoEnum::PRODUCAO]);
+
+        $this->emitir($this->cliente)->assertUnprocessable();
+        $this->emitir($this->cliente, ['municipioPrestacaoIbge' => '3304557'])->assertCreated();
+
+        $nota = $this->nota();
+        $this->assertSame(AmbienteEmissaoEnum::PRODUCAO, $nota->ambiente);
+        $this->assertSame('autorizada', $nota->status->value);
+        $this->assertSame('0.00', $nota->dados_fiscais['rbt12']);
+        $this->assertStringContainsString('<cLocPrestacao>3304557</cLocPrestacao>', $this->emissor->enviadas[1]);
     }
 
     #[Test]
@@ -128,6 +304,23 @@ class EmissaoNotaTest extends TestCase
 
         $this->expectException(UniqueConstraintViolationException::class);
         NotaFiscal::query()->withoutGlobalScopes()->create([...$nota->getAttributes(), 'id' => null, 'referencia' => 'outra']);
+    }
+
+    #[Test]
+    public function e0014_seguido_de_consulta_sem_nota_permanece_incerta_sem_reenvio(): void
+    {
+        $this->emissor->cenario = SituacaoEmissaoEnum::DUPLICADA;
+        $this->emitir($this->cliente)->assertCreated();
+
+        $nota = $this->nota();
+        $this->assertSame('incerta', $nota->status->value);
+        $this->assertTrue($nota->bloquear_reenvio);
+
+        $this->travel(2)->minutes();
+        $this->artisan('notas:consultar-incertas')->assertSuccessful();
+
+        $this->assertSame('incerta', $nota->refresh()->status->value);
+        $this->assertCount(1, $this->emissor->enviadas);
     }
 
     #[Test]
@@ -249,7 +442,7 @@ class EmissaoNotaTest extends TestCase
 
         $this->assertSame('MUNICIPIO_FORA_EMISSOR_NACIONAL', $this->nota()->rejeicao_codigo);
         $this->assertSame([], $this->emissor->enviadas);
-        $this->assertFalse($this->empresa->refresh()->emissor_nacional);
+        $this->assertDatabaseHas('contextos_emissao', ['empresa_id' => $this->empresa->id, 'convenio' => false]);
         $this->emitir($this->cliente)->assertStatus(422)->assertJsonPath('erro.codigo', 'EMPRESA_NAO_PODE_EMITIR');
     }
 

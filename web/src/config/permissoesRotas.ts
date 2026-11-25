@@ -11,6 +11,7 @@ export const PERMISSOES_ROTAS = {
   "/": null,
   "/empresas": "empresas.ver",
   "/notas": "notas.ver",
+  "/agendamentos": "notas.ver",
   "/notas/emitir": "notas.emitir",
   "/usuarios": "usuarios.ver",
   "/auditoria": "auditoria.ver",

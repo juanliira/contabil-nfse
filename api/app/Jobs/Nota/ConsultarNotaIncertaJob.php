@@ -16,7 +16,7 @@ class ConsultarNotaIncertaJob implements ShouldBeUnique, ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 120;
+    public int $timeout = EmitirNotaJob::TEMPO_LIMITE;
 
     /**
      * O lock de "único" expira: se o job se perder (worker morto), a rede de segurança

@@ -18,6 +18,9 @@ use App\Models\Empresa;
 use App\Models\NotaFiscal;
 use App\Repositories\Nota\Contracts\NotaFiscalRepositoryInterface;
 use App\Services\Midia\MidiaService;
+use App\Services\Nfse\ContextoEmissao;
+use App\Services\Nfse\Dps\MontadorDps;
+use App\Services\Nfse\DpsAssinada;
 use App\Services\Nfse\EmissaoDpsService;
 use App\Services\Nfse\LeitorXmlNfse;
 use Carbon\CarbonImmutable;
@@ -51,7 +54,7 @@ final readonly class EnvioNotaService
 
         if ($nota->enviada_em !== null) {
             // Envio anterior interrompido (worker caiu no meio): não sabemos se chegou.
-            $this->comTrava($nota->id, StatusNotaEnum::PROCESSANDO, fn (NotaFiscal $n) => $this->marcarIncerta($n, 'envio_interrompido'));
+            $this->comTrava($nota->id, StatusNotaEnum::PROCESSANDO, fn (NotaFiscal $n) => $n->enviada_em === null ? null : $this->marcarIncerta($n, 'envio_interrompido'));
 
             return;
         }
@@ -59,7 +62,7 @@ final readonly class EnvioNotaService
         $empresa = Empresa::query()->withoutGlobalScopes()->findOrFail($nota->empresa_id);
 
         try {
-            if ($this->municipioForaDoEmissorNacional($empresa)) {
+            if ($this->municipioForaDoEmissorNacional($empresa, $nota)) {
                 $this->rejeitarSemEnviar($nota, self::CODIGO_MUNICIPIO_FORA, "O município {$empresa->municipio_nome} ainda não emite pelo Emissor Nacional (padrão nacional da NFS-e).");
 
                 return;
@@ -73,22 +76,55 @@ final readonly class EnvioNotaService
             return;
         }
 
-        $marcada = $this->comTrava($nota->id, StatusNotaEnum::PROCESSANDO, function (NotaFiscal $n): ?NotaFiscal {
-            if ($n->enviada_em !== null) {
-                return null; // Outro worker já enviou.
-            }
-            // updated_at também anda: a rede de segurança só pega nota parada de verdade.
-            $n = $this->notas->atualizar($n, ['enviada_em' => now(), 'updated_at' => now()]);
-            $this->notas->registrarEvento($n, TipoEventoNotaEnum::ENVIADA, $n->status, $n->status);
-
-            return $n;
-        });
-
-        if ($marcada === null) {
+        if (!$this->registrarTentativa($nota, $dps)) {
             return;
         }
 
-        $this->aplicarResultado($nota->id, $this->emissao->enviar($dps));
+        $resultado = $this->emissao->enviar($dps);
+        if ($resultado->situacao === SituacaoEmissaoEnum::REJEITADA) {
+            $corrigida = $this->comTrava($nota->id, StatusNotaEnum::PROCESSANDO, fn (NotaFiscal $n) => $this->corrigirInscricaoMunicipal($n, $resultado));
+            if ($corrigida !== null) {
+                try {
+                    $dps = $this->emissao->assinar($empresa, $this->montagem->dados($corrigida));
+                } catch (BusinessException|NotFoundException $e) {
+                    $codigo = method_exists($e, 'getInternalErrorCode') ? $e->getInternalErrorCode() : 'ERRO_ANTES_DO_ENVIO';
+                    $this->rejeitarSemEnviar($nota, $codigo, $e->getMessage());
+
+                    return;
+                }
+
+                if (!$this->registrarTentativa($corrigida, $dps)) {
+                    return;
+                }
+
+                $resultado = $this->emissao->enviar($dps);
+            }
+        }
+
+        $this->aplicarResultado($nota->id, $resultado);
+    }
+
+    private function registrarTentativa(NotaFiscal $nota, DpsAssinada $dps): bool
+    {
+        return $this->comTrava($nota->id, StatusNotaEnum::PROCESSANDO, function (NotaFiscal $n) use ($nota, $dps): bool {
+            if ($n->enviada_em?->getTimestamp() !== $nota->enviada_em?->getTimestamp()
+                || $n->dps_hash !== $nota->dps_hash || $n->correcao_im_dps !== $nota->correcao_im_dps) {
+                return false;
+            }
+
+            $hash = $this->leitorXml->hashDps($dps->xml);
+            $n = $this->notas->atualizar($n, [
+                'enviada_em' => now(),
+                'primeiro_envio_em' => $n->primeiro_envio_em ?? now(),
+                'dps_hash' => $hash,
+                'dps_hash_anterior' => $hash !== $n->dps_hash ? $n->dps_hash : $n->dps_hash_anterior,
+                'updated_at' => now(),
+            ]);
+            $detalhe = $n->correcao_im_dps === null ? [] : ['codigo' => $n->correcao_im_dps];
+            $this->notas->registrarEvento($n, TipoEventoNotaEnum::ENVIADA, $n->status, $n->status, $detalhe);
+
+            return true;
+        }) === true;
     }
 
     /** RN4: decide uma nota incerta consultando a Sefin pelo Id da DPS. */
@@ -102,7 +138,7 @@ final readonly class EnvioNotaService
         $empresa = Empresa::query()->withoutGlobalScopes()->findOrFail($nota->empresa_id);
 
         try {
-            $consulta = $this->emissao->consultarPorId($empresa, $nota->id_dps, $nota->ambiente);
+            $consulta = $this->emissao->consultarPorId($empresa, $nota->id_dps, $nota->ambiente, ...$this->hashesDaNota($nota));
         } catch (BusinessException|NotFoundException) {
             // Sem certificado não há como consultar: continua incerta, tenta de novo depois.
             $consulta = null;
@@ -114,7 +150,9 @@ final readonly class EnvioNotaService
 
             match ($situacao) {
                 SituacaoConsultaDpsEnum::GEROU_NFSE => $this->autorizar($n, $consulta->resultado),
-                SituacaoConsultaDpsEnum::NAO_ENCONTRADA => $this->reenviar($n),
+                SituacaoConsultaDpsEnum::NAO_ENCONTRADA => !$n->bloquear_reenvio && $this->proximaConsulta(0, $n->primeiro_envio_em ?? $n->enviada_em) !== null
+                    ? $this->reenviar($n)
+                    : $this->agendarNovaConsulta($n),
                 SituacaoConsultaDpsEnum::SEM_RESPOSTA => $this->agendarNovaConsulta($n),
             };
         });
@@ -126,10 +164,55 @@ final readonly class EnvioNotaService
         $this->comTrava($notaId, [StatusNotaEnum::PROCESSANDO, StatusNotaEnum::INCERTA], function (NotaFiscal $n) use ($resultado): void {
             match ($resultado->situacao) {
                 SituacaoEmissaoEnum::AUTORIZADA => $this->autorizar($n, $resultado),
-                SituacaoEmissaoEnum::REJEITADA, SituacaoEmissaoEnum::DUPLICADA => $this->rejeitar($n, $resultado->erros),
-                SituacaoEmissaoEnum::INCERTA => $n->status === StatusNotaEnum::INCERTA ? null : $this->marcarIncerta($n, 'sem_resposta'),
+                SituacaoEmissaoEnum::REJEITADA => $this->rejeitar($n, $resultado->erros),
+                SituacaoEmissaoEnum::DUPLICADA, SituacaoEmissaoEnum::INCERTA => $this->aplicarIncerteza($n, $resultado),
             };
         });
+    }
+
+    private function corrigirInscricaoMunicipal(NotaFiscal $nota, ResultadoEmissao $resultado): ?NotaFiscal
+    {
+        $fiscal = $nota->dados_fiscais;
+        if ($nota->correcao_im_dps !== null || isset($fiscal['correcao_im_dps'])) {
+            return null;
+        }
+
+        $codigos = $resultado->codigosDeErro();
+        $omitir = in_array('E0120', $codigos, true);
+        $incluir = in_array('E0116', $codigos, true);
+        if ($omitir === $incluir) {
+            return null;
+        }
+
+        $enviada = $fiscal['inscricao_municipal'] ?? null;
+        $corrigida = $omitir ? null : ($fiscal['inscricao_municipal_cadastrada'] ?? null);
+        if ($enviada === $corrigida || ($incluir && ($enviada !== null || blank($corrigida)))) {
+            return null;
+        }
+
+        $this->contexto($nota)->guardar(['informar_im' => $incluir]);
+
+        return $this->notas->atualizar($nota, ['correcao_im_dps' => $omitir ? 'E0120' : 'E0116']);
+    }
+
+    private function hashesDaNota(NotaFiscal $nota): array
+    {
+        if ($nota->dps_hash !== null) {
+            return [$nota->dps_hash, $nota->dps_hash_anterior];
+        }
+
+        // Notas já existentes podem ser conferidas pela cópia fiscal que foi enviada.
+        return [$this->leitorXml->hashDps(MontadorDps::paraAmbiente($nota->ambiente)->montar($this->montagem->dados($nota))['xml'])];
+    }
+
+    private function aplicarIncerteza(NotaFiscal $nota, ResultadoEmissao $resultado): void
+    {
+        if (in_array('E0014', $resultado->codigosDeErro(), true)) {
+            $nota = $this->notas->atualizar($nota, ['bloquear_reenvio' => true]);
+        }
+        if ($nota->status !== StatusNotaEnum::INCERTA) {
+            $this->marcarIncerta($nota, 'sem_resposta');
+        }
     }
 
     private function autorizar(NotaFiscal $nota, ResultadoEmissao $resultado): void
@@ -140,22 +223,62 @@ final readonly class EnvioNotaService
             'proxima_consulta_em' => null,
             'rejeicao_codigo' => null,
             'rejeicao_mensagem' => null,
+            'recuperar_xml_em' => now()->addMinute(),
         ];
 
         if ($resultado->xmlNfse !== null) {
-            $lido = $this->leitorXml->ler($resultado->xmlNfse);
-            $caminho = "contas/{$nota->conta_id}/empresas/{$nota->empresa_id}/notas/{$nota->id}/nfse-{$resultado->chaveAcesso}.xml";
-            Storage::disk(MidiaService::disco())->put($caminho, $resultado->xmlNfse);
-            $campos += ['xml_caminho' => $caminho, 'numero_nfse' => $lido['numero'], 'valor_liquido' => $lido['valorLiquido']];
+            $campos = array_replace($campos, $this->guardarXml($nota, (string) $resultado->chaveAcesso, $resultado->xmlNfse));
         }
 
         $this->transicao->aplicar($nota, StatusNotaEnum::AUTORIZADA, TipoEventoNotaEnum::AUTORIZADA, $campos);
         // PDF e e-mail depois do commit, fora do caminho da autorização.
-        GerarDanfseJob::dispatch($nota->id)->afterCommit();
+        if (isset($campos['xml_caminho'])) {
+            GerarDanfseJob::dispatch($nota->id)->afterCommit();
+        }
 
         if ($nota->substitui_nota_id !== null) {
             $this->marcarSubstituida($nota->substitui_nota_id, $nota->id);
         }
+    }
+
+    public function recuperarXml(int $notaId): void
+    {
+        $nota = NotaFiscal::query()->withoutGlobalScopes()->find($notaId);
+        if ($nota === null || $nota->xml_caminho !== null || $nota->chave_acesso === null || $nota->recuperar_xml_em === null || $nota->recuperar_xml_em->isFuture()) {
+            return;
+        }
+        $empresa = Empresa::query()->withoutGlobalScopes()->findOrFail($nota->empresa_id);
+        try {
+            $xml = $this->emissao->buscarXml($empresa, $nota->chave_acesso, $nota->ambiente);
+        } catch (BusinessException|NotFoundException) {
+            $xml = null;
+        }
+
+        $this->comTrava($notaId, [StatusNotaEnum::AUTORIZADA, StatusNotaEnum::CANCELADA, StatusNotaEnum::SUBSTITUIDA], function (NotaFiscal $n) use ($xml): void {
+            if ($n->xml_caminho !== null) {
+                return;
+            }
+            $campos = $this->leitorXml->pertenceADps($xml, $n->chave_acesso, ...$this->hashesDaNota($n))
+                ? $this->guardarXml($n, $n->chave_acesso, $xml)
+                : [];
+            $this->notas->atualizar($n, $campos + ['recuperar_xml_em' => now()->addMinutes(15)]);
+            if (isset($campos['xml_caminho'])) {
+                GerarDanfseJob::dispatch($n->id, enviarEmail: $n->status === StatusNotaEnum::AUTORIZADA)->afterCommit();
+            }
+        });
+    }
+
+    private function guardarXml(NotaFiscal $nota, string $chave, string $xml): array
+    {
+        $caminho = "contas/{$nota->conta_id}/empresas/{$nota->empresa_id}/notas/{$nota->id}/nfse-{$chave}.xml";
+        if (!Storage::disk(MidiaService::disco())->put($caminho, $xml)) {
+            Log::warning('[EnvioNota] Falha ao guardar XML', ['nota_id' => $nota->id]);
+
+            return [];
+        }
+        $lido = $this->leitorXml->ler($xml);
+
+        return ['xml_caminho' => $caminho, 'numero_nfse' => $lido['numero'], 'valor_liquido' => $lido['valorLiquido'], 'recuperar_xml_em' => null];
     }
 
     /** RN7: autorizada a nova, a Sefin cancelou a anterior por substituição; aqui ela vira `substituida`. */
@@ -166,7 +289,7 @@ final readonly class EnvioNotaService
             return;
         }
 
-        $this->transicao->aplicar($original, StatusNotaEnum::SUBSTITUIDA, TipoEventoNotaEnum::SUBSTITUIDA, [], ['substituta' => $novaId]);
+        $this->transicao->aplicar($original, StatusNotaEnum::SUBSTITUIDA, TipoEventoNotaEnum::SUBSTITUIDA, ['pdf_caminho' => null], ['substituta' => $novaId]);
         GerarDanfseJob::dispatch($original->id, enviarEmail: false)->afterCommit();
     }
 
@@ -191,7 +314,7 @@ final readonly class EnvioNotaService
     private function marcarIncerta(NotaFiscal $nota, string $motivo): void
     {
         $this->transicao->aplicar($nota, StatusNotaEnum::INCERTA, TipoEventoNotaEnum::INCERTA, [
-            'proxima_consulta_em' => $this->proximaConsulta(0, $nota->enviada_em),
+            'proxima_consulta_em' => $this->proximaConsulta(0, $nota->primeiro_envio_em ?? $nota->enviada_em),
             'tentativas_consulta' => 0,
         ], ['motivo' => $motivo]);
     }
@@ -208,7 +331,7 @@ final readonly class EnvioNotaService
     private function agendarNovaConsulta(NotaFiscal $nota): void
     {
         $tentativas = $nota->tentativas_consulta + 1;
-        $proxima = $this->proximaConsulta($tentativas, $nota->enviada_em);
+        $proxima = $this->proximaConsulta($tentativas, $nota->primeiro_envio_em ?? $nota->enviada_em);
 
         if ($proxima === null) {
             // Esgotou: continua incerta e vira pendência do escritório (nunca reenvia sem saber).
@@ -229,22 +352,25 @@ final readonly class EnvioNotaService
         return $proxima->lessThanOrEqualTo($limite) ? $proxima : null;
     }
 
-    private function municipioForaDoEmissorNacional(Empresa $empresa): bool
+    private function municipioForaDoEmissorNacional(Empresa $empresa, NotaFiscal $nota): bool
     {
-        $validade = (int) config('nfse.convenio_validade_dias', 7);
-        $recente = $empresa->emissor_nacional_consultado_em?->greaterThan(now()->subDays($validade)) ?? false;
-
-        if (!$recente) {
-            $adere = $this->emissao->municipioEmiteNoNacional($empresa);
-            if ($adere !== null) {
-                Empresa::query()->withoutGlobalScopes()->whereKey($empresa->id)
-                    ->update(['emissor_nacional' => $adere, 'emissor_nacional_consultado_em' => now()]);
-                $empresa->emissor_nacional = $adere;
-            }
+        $contexto = $this->contexto($nota);
+        $convenio = $contexto->convenioVigente();
+        if ($convenio !== null) {
+            return !$convenio;
         }
 
-        // Sem resposta do ADN: segue e deixa a Sefin decidir (E0039 vira rejeição com o motivo).
-        return $empresa->emissor_nacional === false;
+        $adere = $this->emissao->municipioEmiteNoNacional($empresa, (string) $nota->dados_fiscais['municipio_emissor'], $nota->ambiente);
+        if ($adere !== null) {
+            $contexto->guardar(['convenio' => $adere, 'convenio_consultado_em' => now()]);
+        }
+
+        return $adere === false;
+    }
+
+    private function contexto(NotaFiscal $nota): ContextoEmissao
+    {
+        return new ContextoEmissao($nota->empresa_id, $nota->dados_fiscais['cnpj_prestador'], (string) $nota->dados_fiscais['municipio_emissor'], $nota->ambiente);
     }
 
     /**

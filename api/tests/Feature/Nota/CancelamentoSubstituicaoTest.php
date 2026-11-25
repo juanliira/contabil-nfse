@@ -125,6 +125,46 @@ class CancelamentoSubstituicaoTest extends TestCase
         $this->emissor->eventoIncertoRegistra = false;
         $this->cancelar($outra)->assertStatus(503)->assertJsonPath('erro.codigo', 'SEFIN_SEM_RESPOSTA');
         $this->assertSame('autorizada', $outra->refresh()->status->value);
+        $this->assertNotNull($outra->cancelamento_pendente);
+
+        $this->travel(3)->minutes();
+        $this->artisan('notas:consultar-incertas')->assertSuccessful();
+
+        $this->assertNull($outra->refresh()->cancelamento_pendente);
+        $this->assertSame('autorizada', $outra->status->value);
+        $this->assertCount(2, $this->emissor->eventos);
+    }
+
+    #[Test]
+    public function falha_local_depois_do_post_reconcilia_sem_enviar_outro_cancelamento(): void
+    {
+        $nota = $this->autorizada();
+        $emissor = $this->partialMock(EmissorNfseInterface::class);
+        $emissor->shouldReceive('registrarEvento')->once()->andReturnUsing(function (...$args) {
+            $this->emissor->registrarEvento(...$args);
+            throw new \RuntimeException('Falha local após o envio.');
+        });
+        $emissor->shouldReceive('consultarEvento')->once()->andReturnUsing(function (...$args) {
+            $evento = $this->emissor->consultarEvento(...$args);
+
+            return new ResultadoEvento(ResultadoEvento::REGISTRADO, str_replace('emissão', 'emissÃ£o', $evento->xmlEvento));
+        });
+
+        $this->cancelar($nota)->assertStatus(500);
+        $this->assertNotNull($nota->refresh()->cancelamento_pendente);
+        $this->cancelar($nota)->assertConflict();
+        $this->postJson($this->urlEmpresa($this->empresa, "/notas/{$nota->id}/substituir"), $this->dadosNota([
+            'codigoMotivo' => '99', 'motivo' => 'Correção do valor do serviço prestado',
+        ]))->assertConflict();
+
+        $this->travel(3)->minutes();
+        $this->artisan('notas:consultar-incertas')->assertSuccessful();
+
+        $this->assertSame('cancelada', $nota->refresh()->status->value);
+        $this->assertNull($nota->cancelamento_pendente);
+        $this->assertSame('Valor informado errado na emissão', $nota->motivo_cancelamento);
+        Storage::disk('s3')->assertExists($nota->evento_cancelamento_caminho);
+        $this->assertCount(1, $this->emissor->eventos);
     }
 
     #[Test]
