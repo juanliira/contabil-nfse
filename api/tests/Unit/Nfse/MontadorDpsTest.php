@@ -145,6 +145,22 @@ class MontadorDpsTest extends TestCase
         }
     }
 
+    #[Test]
+    public function erro_do_xsd_nao_repete_o_valor_recusado(): void
+    {
+        $dados = $this->dadosDps(['tomador' => new TomadorDps('123', 'MARIA EXEMPLO')]);
+        ['xml' => $xml] = MontadorDps::paraAmbiente(AmbienteEmissaoEnum::PRODUCAO_RESTRITA)->montar($dados);
+
+        try {
+            ValidadorXsd::paraAmbiente(AmbienteEmissaoEnum::PRODUCAO_RESTRITA)->validarDps($xml);
+            $this->fail('Deveria recusar CPF com 3 dígitos.');
+        } catch (DpsInvalidaException $e) {
+            $this->assertStringContainsString('CPF', $e->getMessage());
+            $this->assertStringNotContainsString("'123'", $e->getMessage());
+            $this->assertStringContainsString('[omitido]', $e->getMessage());
+        }
+    }
+
     private function xpath(string $xml): DOMXPath
     {
         $doc = new DOMDocument;

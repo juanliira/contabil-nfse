@@ -70,6 +70,12 @@ final class MontadorDps
             $this->filho($inf, 'finNFSe', '0');
         }
         $this->filho($inf, 'cLocEmi', $d->municipioEmissor);
+        if ($d->substituicao !== null) {
+            $subst = $this->filho($inf, 'subst');
+            $this->filho($subst, 'chSubstda', $d->substituicao->chaveSubstituida);
+            $this->filho($subst, 'cMotivo', $d->substituicao->codigoMotivo);
+            $this->filho($subst, 'xMotivo', $d->substituicao->motivo);
+        }
 
         $this->prestador($inf, $d);
         if ($d->tomador !== null) {

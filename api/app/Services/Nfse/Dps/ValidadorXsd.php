@@ -27,7 +27,33 @@ final readonly class ValidadorXsd
      */
     public function validarDps(string $xml): void
     {
-        $esquema = $this->pastaXsd.'/DPS_v1.01.xsd';
+        $this->validar($xml, 'DPS_v1.01.xsd');
+    }
+
+    /**
+     * @throws DpsInvalidaException
+     */
+    public function validarPedidoEvento(string $xml): void
+    {
+        $this->validar($xml, 'pedRegEvento_v1.01.xsd');
+    }
+
+    /**
+     * A mensagem do libxml repete o valor recusado (pode ser CPF, nome, valor):
+     * a mensagem vai para o log, então o valor sai e fica só o campo e a regra.
+     */
+    private function semValores(string $mensagem): string
+    {
+        return (string) preg_replace(
+            ["/The value '[^']*'/", "/'[^']*' is not a valid value/", "/\[facet '([a-zA-Z]+)'\] /"],
+            ['The value [omitido]', '[omitido] is not a valid value', '[$1] '],
+            $mensagem,
+        );
+    }
+
+    private function validar(string $xml, string $arquivo): void
+    {
+        $esquema = $this->pastaXsd.'/'.$arquivo;
         if (!is_file($esquema)) {
             throw new RuntimeException("Esquema XSD não encontrado: {$esquema}");
         }
@@ -40,7 +66,7 @@ final readonly class ValidadorXsd
             $carregou = $doc->loadXML($xml, LIBXML_NONET);
             $valido = $carregou && $doc->schemaValidate($esquema, LIBXML_NONET);
             $erros = array_map(
-                fn (\LibXMLError $e): string => trim($e->message).' (linha '.$e->line.')',
+                fn (\LibXMLError $e): string => $this->semValores(trim($e->message)).' (linha '.$e->line.')',
                 libxml_get_errors(),
             );
         } finally {

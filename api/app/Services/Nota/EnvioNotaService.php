@@ -13,6 +13,7 @@ use App\Integrations\Nfse\ResultadoEmissao;
 use App\Integrations\Nfse\SituacaoConsultaDpsEnum;
 use App\Integrations\Nfse\SituacaoEmissaoEnum;
 use App\Jobs\Nota\EmitirNotaJob;
+use App\Jobs\Nota\GerarDanfseJob;
 use App\Models\Empresa;
 use App\Models\NotaFiscal;
 use App\Repositories\Nota\Contracts\NotaFiscalRepositoryInterface;
@@ -149,6 +150,24 @@ final readonly class EnvioNotaService
         }
 
         $this->transicao->aplicar($nota, StatusNotaEnum::AUTORIZADA, TipoEventoNotaEnum::AUTORIZADA, $campos);
+        // PDF e e-mail depois do commit, fora do caminho da autorização.
+        GerarDanfseJob::dispatch($nota->id)->afterCommit();
+
+        if ($nota->substitui_nota_id !== null) {
+            $this->marcarSubstituida($nota->substitui_nota_id, $nota->id);
+        }
+    }
+
+    /** RN7: autorizada a nova, a Sefin cancelou a anterior por substituição; aqui ela vira `substituida`. */
+    private function marcarSubstituida(int $originalId, int $novaId): void
+    {
+        $original = $this->notas->travar($originalId);
+        if ($original === null || $original->status !== StatusNotaEnum::AUTORIZADA) {
+            return;
+        }
+
+        $this->transicao->aplicar($original, StatusNotaEnum::SUBSTITUIDA, TipoEventoNotaEnum::SUBSTITUIDA, [], ['substituta' => $novaId]);
+        GerarDanfseJob::dispatch($original->id, enviarEmail: false)->afterCommit();
     }
 
     /** @param  list<ErroSefin>  $erros */

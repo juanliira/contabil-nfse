@@ -9,6 +9,7 @@ use App\Integrations\Nfse\ConsultaDps;
 use App\Integrations\Nfse\EmissorNfseInterface;
 use App\Integrations\Nfse\ErroSefin;
 use App\Integrations\Nfse\ResultadoEmissao;
+use App\Integrations\Nfse\ResultadoEvento;
 use App\Integrations\Nfse\SituacaoConsultaDpsEnum;
 use App\Integrations\Nfse\SituacaoEmissaoEnum;
 use App\Services\Certificado\CredencialCertificado;
@@ -79,6 +80,47 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
         }
 
         return new ResultadoEmissao(SituacaoEmissaoEnum::AUTORIZADA, (string) $this->texto($dados, 'idDps'), $chaveAcesso, $xml);
+    }
+
+    public function registrarEvento(string $chaveAcesso, string $pedidoAssinado, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEvento
+    {
+        try {
+            $resposta = $this->cliente($ambiente, $credencial)->post('/nfse/'.rawurlencode($chaveAcesso).'/eventos', [
+                'pedidoRegistroEventoXmlGZipB64' => base64_encode((string) gzencode($pedidoAssinado)),
+            ]);
+        } catch (ConnectionException) {
+            return new ResultadoEvento(ResultadoEvento::INCERTO);
+        }
+
+        Log::info('[SefinNacional] pedido de evento', ['http' => $resposta->status()]);
+
+        if ($resposta->serverError() || in_array($resposta->status(), [408, 429], true)) {
+            return new ResultadoEvento(ResultadoEvento::INCERTO);
+        }
+
+        $dados = $resposta->json() ?? [];
+        if ($resposta->successful()) {
+            return new ResultadoEvento(ResultadoEvento::REGISTRADO, $this->descompactar($this->texto($dados, 'eventoXmlGZipB64')));
+        }
+
+        $erros = [...$this->listaDeErros($dados, 'erros'), ...$this->listaDeErros($dados, 'erro')];
+
+        return new ResultadoEvento(ResultadoEvento::REJEITADO, erros: $erros !== [] ? $erros : [new ErroSefin("HTTP{$resposta->status()}", $this->motivoHttp($resposta->status()))]);
+    }
+
+    public function eventoRegistrado(string $chaveAcesso, string $tipoEvento, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?bool
+    {
+        try {
+            $resposta = $this->cliente($ambiente, $credencial)->get('/nfse/'.rawurlencode($chaveAcesso).'/eventos/'.rawurlencode($tipoEvento));
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        return match (true) {
+            $resposta->successful() => true,
+            $resposta->notFound() => false,
+            default => null,
+        };
     }
 
     public function consultarConvenio(string $municipioIbge, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?array

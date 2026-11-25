@@ -93,7 +93,7 @@ class EmissaoNotaTest extends TestCase
         $this->assertNotNull($nota->numero_nfse);
         $this->assertSame($this->cliente->id, $nota->emitida_por);
         Storage::disk('s3')->assertExists($nota->xml_caminho);
-        $this->assertSame(['criada', 'enviada', 'autorizada'], $nota->eventos()->pluck('tipo')->map->value->all());
+        $this->assertSame(['criada', 'enviada', 'autorizada', 'email_enviado'], $nota->eventos()->pluck('tipo')->map->value->all());
         $this->assertSame(2, $this->empresa->refresh()->proximo_numero_dps);
 
         // RN8 na DPS: Anexo III sem receita nos 12 meses = 6% (pTotTribSN).

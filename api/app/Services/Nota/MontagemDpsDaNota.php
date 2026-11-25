@@ -8,6 +8,7 @@ use App\Models\NotaFiscal;
 use App\Services\Nfse\Dps\DadosDps;
 use App\Services\Nfse\Dps\EnderecoDps;
 use App\Services\Nfse\Dps\ObraDps;
+use App\Services\Nfse\Dps\SubstituicaoDps;
 use App\Services\Nfse\Dps\TomadorDps;
 use Carbon\CarbonImmutable;
 
@@ -41,6 +42,9 @@ final class MontagemDpsDaNota
             percentualTributosSimples: (string) $fiscal['percentual_tributos_dps'],
             tomador: $this->tomador($nota->tomador_snapshot),
             obra: $this->obra($fiscal['obra'] ?? null),
+            substituicao: isset($fiscal['substituicao']['chave'])
+                ? new SubstituicaoDps((string) $fiscal['substituicao']['chave'], (string) $fiscal['substituicao']['codigo'], (string) $fiscal['substituicao']['motivo'])
+                : null,
         );
     }
 

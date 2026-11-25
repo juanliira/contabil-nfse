@@ -42,6 +42,9 @@ interface NotaFiscalRepositoryInterface
     /** @return Collection<int, int> ids das notas incertas com consulta vencida */
     public function incertasParaConsultar(CarbonImmutable $agora, int $limite): Collection;
 
+    /** RN7: há nota nova substituindo esta ainda sem resposta (processando ou incerta)? */
+    public function temSubstitutaEmAndamento(NotaFiscal $original): bool;
+
     /** @return Collection<int, int> ids das notas em `processando` sem mudança desde `$antes` (job perdido) */
     public function processandoParadas(CarbonImmutable $antes, int $limite): Collection;
 

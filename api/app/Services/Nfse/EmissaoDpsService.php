@@ -11,6 +11,7 @@ use App\Exceptions\Nfse\DpsInvalidaException;
 use App\Integrations\Assinatura\AssinadorXmlInterface;
 use App\Integrations\Nfse\EmissorNfseInterface;
 use App\Integrations\Nfse\ResultadoEmissao;
+use App\Integrations\Nfse\ResultadoEvento;
 use App\Integrations\Nfse\SituacaoConsultaDpsEnum;
 use App\Integrations\Nfse\SituacaoEmissaoEnum;
 use App\Models\Empresa;
@@ -19,6 +20,8 @@ use App\Services\Certificado\CredencialCertificado;
 use App\Services\Nfse\Dps\DadosDps;
 use App\Services\Nfse\Dps\MontadorDps;
 use App\Services\Nfse\Dps\ValidadorXsd;
+use App\Services\Nfse\Evento\MontadorPedidoEvento;
+use Carbon\CarbonImmutable;
 
 /**
  * Do dado da nota à resposta da Sefin, sem banco de notas ainda (Etapa 4):
@@ -60,6 +63,35 @@ final readonly class EmissaoDpsService
 
         return $resultado->situacao === SituacaoEmissaoEnum::DUPLICADA
             ? $this->reconciliar($dps) ?? $resultado
+            : $resultado;
+    }
+
+    /**
+     * Cancelamento (RN6, evento e101101): monta, valida no XSD, assina e envia.
+     * Sem resposta, pergunta se o evento já está na nota antes de devolver "incerto".
+     *
+     * @throws DpsInvalidaException
+     * @throws CertificadoNaoEncontradoException
+     * @throws CertificadoInvalidoException
+     */
+    public function cancelar(Empresa $empresa, string $chave, AmbienteEmissaoEnum $ambiente, string $codigoMotivo, string $motivo): ResultadoEvento
+    {
+        $validador = ValidadorXsd::paraAmbiente($ambiente);
+        $agora = CarbonImmutable::now((string) config('app.timezone'))->subSeconds((int) config('nfse.folga_dh_emissao_segundos', 60));
+        ['xml' => $xml] = (new MontadorPedidoEvento)->cancelamento($ambiente, $chave, $empresa->cnpj, $codigoMotivo, $motivo, $agora);
+        $validador->validarPedidoEvento($xml);
+
+        $credencial = $this->certificados->credencialParaAssinar($empresa);
+        $assinado = $this->assinador->assinar($xml, 'infPedReg', $credencial);
+        $validador->validarPedidoEvento($assinado);
+
+        $resultado = $this->emissor->registrarEvento($chave, $assinado, $ambiente, $credencial);
+        if ($resultado->situacao !== ResultadoEvento::INCERTO) {
+            return $resultado;
+        }
+
+        return $this->emissor->eventoRegistrado($chave, MontadorPedidoEvento::TIPO_CANCELAMENTO, $ambiente, $credencial) === true
+            ? new ResultadoEvento(ResultadoEvento::REGISTRADO)
             : $resultado;
     }
 

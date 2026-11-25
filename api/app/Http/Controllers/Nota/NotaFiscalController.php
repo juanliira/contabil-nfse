@@ -6,14 +6,17 @@ namespace App\Http\Controllers\Nota;
 
 use App\Data\Nota\EmitirNotaData;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Nota\CancelarNotaRequest;
 use App\Http\Requests\Nota\EmitirNotaRequest;
 use App\Http\Requests\Nota\EstimarNotaRequest;
 use App\Http\Requests\Nota\ListarNotasRequest;
+use App\Http\Requests\Nota\SubstituirNotaRequest;
 use App\Http\Resources\Nota\EstimativaResource;
 use App\Http\Resources\Nota\NotaFiscalResource;
 use App\Http\Resources\Nota\TomadorResource;
 use App\Http\Responses\ApiResponseFactory;
 use App\Services\Empresa\Contracts\EmpresaServiceInterface;
+use App\Services\Nota\CancelamentoNotaService;
 use App\Services\Nota\Contracts\NotaFiscalServiceInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +29,7 @@ class NotaFiscalController extends Controller
     public function __construct(
         private readonly EmpresaServiceInterface $empresaService,
         private readonly NotaFiscalServiceInterface $notaService,
+        private readonly CancelamentoNotaService $cancelamento,
     ) {}
 
     public function index(ListarNotasRequest $request, string $contaExternalId, int $empresaId): JsonResponse
@@ -55,6 +59,29 @@ class NotaFiscalController extends Controller
         );
     }
 
+    public function cancelar(CancelarNotaRequest $request, string $contaExternalId, int $empresaId, int $notaId): JsonResponse
+    {
+        $empresa = $this->empresaService->buscar($request->user(), $empresaId);
+        $nota = $this->cancelamento->cancelar($request->user(), $empresa, $notaId, (string) $request->validated('codigoMotivo'), trim((string) $request->validated('motivo')));
+
+        return ApiResponseFactory::success(dados: NotaFiscalResource::make($nota), mensagem: 'Nota cancelada na Sefin.');
+    }
+
+    public function substituir(SubstituirNotaRequest $request, string $contaExternalId, int $empresaId, int $notaId): JsonResponse
+    {
+        $empresa = $this->empresaService->buscar($request->user(), $empresaId);
+        ['nota' => $nota, 'criada' => $criada] = $this->notaService->substituir(
+            $request->user(), $empresa, $notaId, EmitirNotaData::fromRequest($request),
+            (string) $request->validated('codigoMotivo'), trim((string) $request->validated('motivo')),
+        );
+
+        return ApiResponseFactory::success(
+            dados: NotaFiscalResource::make($nota),
+            mensagem: $criada ? 'Nota substituta enviada para emissão.' : 'Este pedido já foi recebido: a nota é a mesma.',
+            statusCode: $criada ? Response::HTTP_CREATED : Response::HTTP_OK,
+        );
+    }
+
     public function show(Request $request, string $contaExternalId, int $empresaId, int $notaId): JsonResponse
     {
         $empresa = $this->empresaService->buscar($request->user(), $empresaId);
@@ -70,6 +97,18 @@ class NotaFiscalController extends Controller
         return response($conteudo, Response::HTTP_OK, [
             'Content-Type' => 'application/xml; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="'.$nome.'"',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    public function pdf(Request $request, string $contaExternalId, int $empresaId, int $notaId): Response
+    {
+        $empresa = $this->empresaService->buscar($request->user(), $empresaId);
+        ['conteudo' => $conteudo, 'nomeArquivo' => $nome] = $this->notaService->pdf($empresa, $notaId);
+
+        return response($conteudo, Response::HTTP_OK, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$nome.'"',
             'Cache-Control' => 'no-store',
         ]);
     }

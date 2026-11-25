@@ -91,6 +91,14 @@ class NotaFiscalRepository implements NotaFiscalRepositoryInterface
             ->pluck('id');
     }
 
+    public function temSubstitutaEmAndamento(NotaFiscal $original): bool
+    {
+        return NotaFiscal::query()->withoutGlobalScopes()
+            ->where('substitui_nota_id', $original->id)
+            ->whereIn('status', [StatusNotaEnum::PROCESSANDO->value, StatusNotaEnum::INCERTA->value])
+            ->exists();
+    }
+
     public function processandoParadas(CarbonImmutable $antes, int $limite): Collection
     {
         return NotaFiscal::query()->withoutGlobalScopes()

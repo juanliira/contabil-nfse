@@ -192,6 +192,36 @@ class SefinNacionalEmissorTest extends TestCase
     }
 
     #[Test]
+    public function evento_registrado_rejeitado_e_sem_resposta(): void
+    {
+        $emissor = new SefinNacionalEmissor;
+        $ambiente = AmbienteEmissaoEnum::PRODUCAO_RESTRITA;
+        Http::fake([self::URL.'/nfse/'.self::CHAVE.'/eventos' => Http::sequence()
+            ->push(['eventoXmlGZipB64' => self::gzB64('<evento/>')], 201)
+            ->push(['erro' => ['codigo' => 'E1801', 'descricao' => 'Prazo expirado.']], 400)
+            ->push('', 504)]);
+
+        $ok = $emissor->registrarEvento(self::CHAVE, '<pedRegEvento/>', $ambiente, self::$credencial);
+        $this->assertTrue($ok->registrado());
+        $this->assertSame('<evento/>', $ok->xmlEvento);
+        $this->assertSame('E1801', $emissor->registrarEvento(self::CHAVE, '<pedRegEvento/>', $ambiente, self::$credencial)->erros[0]->codigo);
+        $this->assertSame('incerto', $emissor->registrarEvento(self::CHAVE, '<pedRegEvento/>', $ambiente, self::$credencial)->situacao);
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && gzdecode((string) base64_decode((string) $r['pedidoRegistroEventoXmlGZipB64'], true)) === '<pedRegEvento/>');
+    }
+
+    #[Test]
+    public function consulta_se_o_evento_existe(): void
+    {
+        Http::fake([self::URL.'/nfse/'.self::CHAVE.'/eventos/101101' => Http::sequence()->push(['eventos' => []], 200)->push('', 404)->push('', 500)]);
+        $emissor = new SefinNacionalEmissor;
+
+        $this->assertTrue($emissor->eventoRegistrado(self::CHAVE, '101101', AmbienteEmissaoEnum::PRODUCAO_RESTRITA, self::$credencial));
+        $this->assertFalse($emissor->eventoRegistrado(self::CHAVE, '101101', AmbienteEmissaoEnum::PRODUCAO_RESTRITA, self::$credencial));
+        $this->assertNull($emissor->eventoRegistrado(self::CHAVE, '101101', AmbienteEmissaoEnum::PRODUCAO_RESTRITA, self::$credencial));
+    }
+
+    #[Test]
     public function producao_usa_a_url_de_producao(): void
     {
         Http::fake(['https://sefin.nfse.gov.br/SefinNacional/nfse' => Http::response(['chaveAcesso' => self::CHAVE], 201)]);

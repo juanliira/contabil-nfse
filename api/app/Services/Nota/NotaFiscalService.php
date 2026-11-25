@@ -12,6 +12,8 @@ use App\Enums\Nota\TipoTomadorEnum;
 use App\Exceptions\Nota\DadosNotaInvalidosException;
 use App\Exceptions\Nota\EmpresaNaoPodeEmitirException;
 use App\Exceptions\Nota\NotaNaoEncontradaException;
+use App\Exceptions\Nota\OperacaoNotaEmAndamentoException;
+use App\Exceptions\Nota\TransicaoInvalidaException;
 use App\Jobs\Nota\EmitirNotaJob;
 use App\Models\Atividade;
 use App\Models\Empresa;
@@ -23,7 +25,6 @@ use App\Repositories\Nota\Contracts\TomadorRepositoryInterface;
 use App\Services\Empresa\Contracts\EmpresaServiceInterface;
 use App\Services\Fiscal\CalculadoraSimples;
 use App\Services\Fiscal\EstimativaImposto;
-use App\Services\Midia\MidiaService;
 use App\Services\Nfse\Dps\IdentificadorDps;
 use App\Services\Nota\Contracts\NotaFiscalServiceInterface;
 use Carbon\CarbonImmutable;
@@ -31,7 +32,6 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 readonly class NotaFiscalService implements NotaFiscalServiceInterface
 {
@@ -42,9 +42,41 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
         private EmpresaServiceInterface $empresaService,
         private ReceitaBrutaService $receita,
         private CalculadoraSimples $calculadora,
+        private DocumentosNotaService $documentos,
     ) {}
 
     public function emitir(User $autor, Empresa $empresa, EmitirNotaData $dados): array
+    {
+        return $this->registrar($autor, $empresa, $dados, null);
+    }
+
+    public function substituir(User $autor, Empresa $empresa, int $notaId, EmitirNotaData $dados, string $codigoMotivo, string $motivo): array
+    {
+        if (($existente = $this->notas->porReferencia($empresa, $dados->referencia)) !== null) {
+            return ['nota' => $existente, 'criada' => false];
+        }
+
+        $original = $this->notas->buscarDaEmpresa($empresa, $notaId);
+        if ($original->status !== StatusNotaEnum::AUTORIZADA) {
+            throw new TransicaoInvalidaException($original->status, StatusNotaEnum::SUBSTITUIDA);
+        }
+        if ($this->notas->temSubstitutaEmAndamento($original)) {
+            throw new OperacaoNotaEmAndamentoException('Já existe uma nota substituta desta em processamento.');
+        }
+
+        return $this->registrar($autor, $empresa, $dados, [
+            'nota_id' => $original->id,
+            'chave' => $original->chave_acesso,
+            'codigo' => $codigoMotivo,
+            'motivo' => $motivo,
+        ]);
+    }
+
+    /**
+     * @param  ?array{nota_id: int, chave: ?string, codigo: string, motivo: string}  $substituicao
+     * @return array{nota: NotaFiscal, criada: bool}
+     */
+    private function registrar(User $autor, Empresa $empresa, EmitirNotaData $dados, ?array $substituicao): array
     {
         if (($existente = $this->notas->porReferencia($empresa, $dados->referencia)) !== null) {
             return ['nota' => $existente, 'criada' => false];
@@ -56,7 +88,7 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
         $estimativa = $this->estimar($empresa, $dados->valor, $dados->competencia);
 
         try {
-            $nota = DB::transaction(fn (): NotaFiscal => $this->criar($autor, $empresa, $atividade, $dados, $estimativa));
+            $nota = DB::transaction(fn (): NotaFiscal => $this->criar($autor, $empresa, $atividade, $dados, $estimativa, $substituicao));
         } catch (UniqueConstraintViolationException $e) {
             // Duplo clique simultâneo: a outra requisição venceu no índice único (RN3).
             $vencedora = $this->notas->porReferencia($empresa, $dados->referencia);
@@ -83,13 +115,21 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
     public function xml(Empresa $empresa, int $id): array
     {
         $nota = $this->notas->buscarDaEmpresa($empresa, $id);
-        $conteudo = $nota->xml_caminho !== null ? Storage::disk(MidiaService::disco())->get($nota->xml_caminho) : null;
 
-        if ($conteudo === null) {
-            throw new NotaNaoEncontradaException;
-        }
+        return [
+            'conteudo' => $this->documentos->xml($nota) ?? throw new NotaNaoEncontradaException,
+            'nomeArquivo' => $this->documentos->nomeArquivo($nota, 'xml'),
+        ];
+    }
 
-        return ['conteudo' => $conteudo, 'nomeArquivo' => 'nfse-'.($nota->numero_nfse ?? $nota->chave_acesso).'.xml'];
+    public function pdf(Empresa $empresa, int $id): array
+    {
+        $nota = $this->notas->buscarDaEmpresa($empresa, $id);
+
+        return [
+            'conteudo' => $this->documentos->pdf($nota) ?? throw new NotaNaoEncontradaException,
+            'nomeArquivo' => $this->documentos->nomeArquivo($nota, 'pdf'),
+        ];
     }
 
     public function estimar(Empresa $empresa, string $valor, ?CarbonImmutable $competencia): EstimativaImposto
@@ -112,7 +152,8 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
         return $tomadores->each(fn ($t) => $t->setRelation('ultimaNota', $ultimas->get($t->id)));
     }
 
-    private function criar(User $autor, Empresa $empresa, Atividade $atividade, EmitirNotaData $dados, EstimativaImposto $estimativa): NotaFiscal
+    /** @param  ?array{nota_id: int, chave: ?string, codigo: string, motivo: string}  $substituicao */
+    private function criar(User $autor, Empresa $empresa, Atividade $atividade, EmitirNotaData $dados, EstimativaImposto $estimativa, ?array $substituicao): NotaFiscal
     {
         // RN2: a linha da empresa fica travada até o commit; o número sai junto com a nota.
         ['serie' => $serie, 'numero' => $numero] = $this->empresas->reservarNumeroDps($empresa);
@@ -138,7 +179,11 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
             'iss_retido' => $dados->issRetido,
             'aliquota_efetiva' => $estimativa->aliquotaEfetiva,
             'imposto_estimado' => $estimativa->imposto,
-            'dados_fiscais' => $this->dadosFiscais($empresa, $atividade, $estimativa, $dados->obra),
+            'dados_fiscais' => [
+                ...$this->dadosFiscais($empresa, $atividade, $estimativa, $dados->obra),
+                'substituicao' => $substituicao === null ? null : ['chave' => $substituicao['chave'], 'codigo' => $substituicao['codigo'], 'motivo' => $substituicao['motivo']],
+            ],
+            'substitui_nota_id' => $substituicao['nota_id'] ?? null,
             'tomador_snapshot' => $dados->tomador === null ? null : ['tipo' => $tomador->tipo->value, ...$dados->tomador],
             'emitida_por' => $autor->id,
         ]);

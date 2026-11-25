@@ -11,7 +11,8 @@ export type Permissao =
   | "certificado.gerenciar"
   | "certificado.revelar"
   | "notas.ver"
-  | "notas.emitir";
+  | "notas.emitir"
+  | "notas.cancelar";
 
 /** Papéis do MVP (espelha `App\Enums\Permissao\PapelEnum`). */
 export type Papel = "dono" | "equipe" | "cliente";

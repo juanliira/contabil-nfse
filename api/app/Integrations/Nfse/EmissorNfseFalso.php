@@ -25,7 +25,41 @@ final class EmissorNfseFalso implements EmissorNfseInterface
     /** Resposta do convênio: 1 adere ao Emissor Nacional, 0 não adere. */
     public int $aderenteEmissorNacional = 1;
 
+    /** Cenário do pedido de evento: registrado, rejeitado ou incerto. */
+    public string $cenarioEvento = ResultadoEvento::REGISTRADO;
+
+    /** No cenário incerto: o evento chegou a ser registrado? */
+    public bool $eventoIncertoRegistra = true;
+
+    /** @var list<string> pedidos de evento recebidos */
+    public array $eventos = [];
+
+    /** @var array<string, true> chave:tipo dos eventos registrados */
+    private array $registrados = [];
+
     public function __construct(public SituacaoEmissaoEnum $cenario = SituacaoEmissaoEnum::AUTORIZADA) {}
+
+    public function registrarEvento(string $chaveAcesso, string $pedidoAssinado, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEvento
+    {
+        $this->eventos[] = $pedidoAssinado;
+        $tipo = preg_match('/Id="PRE\d{50}(\d{6})"/', $pedidoAssinado, $m) === 1 ? $m[1] : '000000';
+
+        if ($this->cenarioEvento === ResultadoEvento::REJEITADO) {
+            return new ResultadoEvento(ResultadoEvento::REJEITADO, erros: [new ErroSefin('E1801', 'Prazo para cancelamento da NFS-e expirado.')]);
+        }
+        if ($this->cenarioEvento === ResultadoEvento::REGISTRADO || $this->eventoIncertoRegistra) {
+            $this->registrados["{$chaveAcesso}:{$tipo}"] = true;
+        }
+
+        return $this->cenarioEvento === ResultadoEvento::REGISTRADO
+            ? new ResultadoEvento(ResultadoEvento::REGISTRADO, '<evento xmlns="http://www.sped.fazenda.gov.br/nfse"><infEvento Id="EVT'.$chaveAcesso.$tipo.'001"/></evento>')
+            : new ResultadoEvento(ResultadoEvento::INCERTO);
+    }
+
+    public function eventoRegistrado(string $chaveAcesso, string $tipoEvento, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?bool
+    {
+        return isset($this->registrados["{$chaveAcesso}:{$tipoEvento}"]);
+    }
 
     public function emitir(string $dpsAssinada, string $idDps, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEmissao
     {
@@ -67,9 +101,21 @@ final class EmissorNfseFalso implements EmissorNfseInterface
 
     private function gerar(string $idDps): ResultadoEmissao
     {
-        $chave = $this->geradas[$idDps] ??= str_pad((string) (count($this->geradas) + 1), 50, '0', STR_PAD_LEFT);
+        $chave = $this->geradas[$idDps] ??= $this->chave($idDps, count($this->geradas) + 1);
 
         return new ResultadoEmissao(SituacaoEmissaoEnum::AUTORIZADA, $idDps, $chave, $this->xmlNfse($chave));
+    }
+
+    /**
+     * Chave no formato da Sefin: município (7) + ambiente (1) + tipo de inscrição (1)
+     * + inscrição (14) + número da NFS-e (13) + ano e mês (4) + código (9) + DV (1).
+     */
+    private function chave(string $idDps, int $sequencia): string
+    {
+        $municipio = substr($idDps, 3, 7);
+        $tipoEInscricao = substr($idDps, 10, 15);
+
+        return $municipio.'2'.$tipoEInscricao.str_pad((string) $sequencia, 13, '0', STR_PAD_LEFT).'2611'.str_pad((string) $sequencia, 9, '0', STR_PAD_LEFT).'1';
     }
 
     private function perderResposta(string $idDps): ResultadoEmissao

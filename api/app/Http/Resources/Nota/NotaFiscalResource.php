@@ -50,7 +50,16 @@ class NotaFiscalResource extends JsonResource
                 'mensagem' => $this->rejeicao_mensagem,
                 'erros' => $this->erros ?? [],
             ],
+            'cancelamento' => $this->cancelada_em === null ? null : [
+                'em' => $this->cancelada_em->toIso8601String(),
+                'codigoMotivo' => $this->motivo_cancelamento_codigo,
+                'motivo' => $this->motivo_cancelamento,
+            ],
+            'substituiNotaId' => $this->substitui_nota_id,
             'temXml' => $this->xml_caminho !== null,
+            // PDF sai do XML (gerado na hora se ainda não existir).
+            'temPdf' => $this->xml_caminho !== null,
+            'emailEnviadoEm' => $this->email_enviado_em?->toIso8601String(),
             'autorizadaEm' => $this->autorizada_em?->toIso8601String(),
             'criadaEm' => $this->created_at->toIso8601String(),
             'eventos' => $this->whenLoaded('eventos', fn () => $this->eventos->map(fn ($e) => [

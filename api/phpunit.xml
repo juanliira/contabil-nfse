@@ -32,6 +32,7 @@
         <!-- Nenhum teste usa rede. -->
         <env name="CONSULTA_CNPJ_PROVEDOR" value="falso" force="true"/>
         <env name="NFSE_EMISSOR" value="falso" force="true"/>
+        <env name="DANFSE_GERADOR" value="falso" force="true"/>
         <env name="SEGURANCA_DUAS_ETAPAS" value="true" force="true"/>
         <env name="BROADCAST_CONNECTION" value="null" force="true"/>
         <env name="CACHE_STORE" value="array" force="true"/>

@@ -14,6 +14,10 @@ enum TipoEventoNotaEnum: string
     case INCERTA = 'incerta';
     case CONSULTADA = 'consultada';
     case REENVIO = 'reenvio';
+    case EMAIL_ENVIADO = 'email_enviado';
+    case CANCELADA = 'cancelada';
+    case CANCELAMENTO_RECUSADO = 'cancelamento_recusado';
+    case SUBSTITUIDA = 'substituida';
 
     public function rotulo(): string
     {
@@ -25,6 +29,10 @@ enum TipoEventoNotaEnum: string
             self::INCERTA => 'Sem resposta da Sefin: confirmando antes de reenviar',
             self::CONSULTADA => 'Consulta à Sefin',
             self::REENVIO => 'Sefin confirmou que a nota não existe: reenviando com o mesmo número',
+            self::EMAIL_ENVIADO => 'PDF e XML enviados por e-mail',
+            self::CANCELADA => 'Cancelada na Sefin',
+            self::CANCELAMENTO_RECUSADO => 'A Sefin recusou o cancelamento',
+            self::SUBSTITUIDA => 'Substituída por outra nota',
         };
     }
 }

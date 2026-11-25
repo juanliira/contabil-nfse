@@ -51,6 +51,13 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property int $tentativas_consulta
  * @property ?Carbon $autorizada_em
  * @property ?int $emitida_por
+ * @property ?Carbon $email_enviado_em
+ * @property ?Carbon $cancelada_em
+ * @property ?int $cancelada_por
+ * @property ?string $motivo_cancelamento_codigo
+ * @property ?string $motivo_cancelamento
+ * @property ?string $evento_cancelamento_caminho
+ * @property ?int $substitui_nota_id
  * @property Carbon $created_at
  */
 class NotaFiscal extends Model implements Auditable
@@ -64,11 +71,12 @@ class NotaFiscal extends Model implements Auditable
         'serie_dps', 'numero_dps', 'id_dps', 'competencia', 'valor_servico', 'descricao', 'iss_retido',
         'aliquota_efetiva', 'imposto_estimado', 'valor_liquido', 'dados_fiscais', 'tomador_snapshot',
         'chave_acesso', 'numero_nfse', 'xml_caminho', 'pdf_caminho', 'rejeicao_codigo', 'rejeicao_mensagem',
-        'erros', 'enviada_em', 'proxima_consulta_em', 'tentativas_consulta', 'autorizada_em', 'emitida_por',
+        'erros', 'enviada_em', 'proxima_consulta_em', 'tentativas_consulta', 'autorizada_em', 'emitida_por', 'email_enviado_em',
+        'cancelada_em', 'cancelada_por', 'motivo_cancelamento_codigo', 'motivo_cancelamento', 'evento_cancelamento_caminho', 'substitui_nota_id',
     ];
 
     /** Caminhos do bucket nunca saem em JSON: arquivo só por URL assinada. */
-    protected $hidden = ['xml_caminho', 'pdf_caminho'];
+    protected $hidden = ['xml_caminho', 'pdf_caminho', 'evento_cancelamento_caminho'];
 
     protected array $auditInclude = ['status'];
 
@@ -91,6 +99,8 @@ class NotaFiscal extends Model implements Auditable
             'proxima_consulta_em' => 'datetime',
             'tentativas_consulta' => 'integer',
             'autorizada_em' => 'datetime',
+            'email_enviado_em' => 'datetime',
+            'cancelada_em' => 'datetime',
         ];
     }
 
@@ -107,6 +117,11 @@ class NotaFiscal extends Model implements Auditable
     public function eventos(): HasMany
     {
         return $this->hasMany(NotaEvento::class, 'nota_id')->orderBy('id');
+    }
+
+    public function substituida(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'substitui_nota_id');
     }
 
     public function emissor(): BelongsTo

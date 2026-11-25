@@ -8,6 +8,13 @@ return [
     // Adaptador do EmissorNfseInterface: `sefin` (real) ou `falso` (sem rede: testes e demonstração).
     'emissor' => env('NFSE_EMISSOR', 'sefin'),
 
+    // DANFSe (D17): gerador oficial da Receita na rede interna, ou "falso" (testes).
+    'danfse' => [
+        'gerador' => env('DANFSE_GERADOR', 'receita'),
+        'url' => env('DANFSE_URL', 'http://danfse:8080'),
+        'tempo_limite_segundos' => (int) env('DANFSE_TEMPO_LIMITE', 20),
+    ],
+
     'ambientes' => [
         'producao_restrita' => [
             'url' => env('NFSE_URL_PRODUCAO_RESTRITA', 'https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional'),

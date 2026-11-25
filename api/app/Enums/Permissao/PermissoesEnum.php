@@ -34,6 +34,8 @@ enum PermissoesEnum: string
     // Notas (Etapa 4): os três papéis, o cliente só nas suas empresas (recorte no service).
     case NOTAS_VER = 'notas.ver';
     case NOTAS_EMITIR = 'notas.emitir';
+    // Cancelar e substituir: com reautenticação (§4.1).
+    case NOTAS_CANCELAR = 'notas.cancelar';
 
     public function descricao(): string
     {
@@ -50,6 +52,7 @@ enum PermissoesEnum: string
             self::CERTIFICADO_REVELAR => 'Ver a senha e baixar o certificado digital A1',
             self::NOTAS_VER => 'Ver notas fiscais e tomadores',
             self::NOTAS_EMITIR => 'Emitir notas fiscais',
+            self::NOTAS_CANCELAR => 'Cancelar e substituir notas fiscais',
         };
     }
 
@@ -81,6 +84,7 @@ enum PermissoesEnum: string
                 self::CERTIFICADO_REVELAR->value,
                 self::NOTAS_VER->value,
                 self::NOTAS_EMITIR->value,
+                self::NOTAS_CANCELAR->value,
             ],
             // O certificado é responsabilidade do escritório (D12): o cliente só consulta,
             // vê a senha e baixa (D4). Guias chegam na Etapa 6.
@@ -90,6 +94,7 @@ enum PermissoesEnum: string
                 self::CERTIFICADO_REVELAR->value,
                 self::NOTAS_VER->value,
                 self::NOTAS_EMITIR->value,
+                self::NOTAS_CANCELAR->value,
             ],
         };
     }

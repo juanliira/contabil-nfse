@@ -37,5 +37,7 @@ final readonly class DadosDps
         public ?TomadorDps $tomador = null,
         /** Só para serviço de construção (E0370). */
         public ?ObraDps $obra = null,
+        /** RN7: esta DPS substitui uma NFS-e autorizada. */
+        public ?SubstituicaoDps $substituicao = null,
     ) {}
 }

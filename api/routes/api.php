@@ -159,6 +159,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
                     ->middleware('permissao:'.P::NOTAS_VER->value);
                 Route::get('/notas/{notaId}/xml', [NotaFiscalController::class, 'xml'])->whereNumber('notaId')
                     ->middleware('permissao:'.P::NOTAS_VER->value);
+                // Cancelar e substituir são ações sensíveis: reautenticação recente (§4.1).
+                Route::post('/notas/{notaId}/cancelar', [NotaFiscalController::class, 'cancelar'])->whereNumber('notaId')
+                    ->middleware(['permissao:'.P::NOTAS_CANCELAR->value, 'reautenticado', 'throttle:10,1']);
+                Route::post('/notas/{notaId}/substituir', [NotaFiscalController::class, 'substituir'])->whereNumber('notaId')
+                    ->middleware(['permissao:'.P::NOTAS_CANCELAR->value, 'reautenticado', 'throttle:10,1']);
+                Route::get('/notas/{notaId}/pdf', [NotaFiscalController::class, 'pdf'])->whereNumber('notaId')
+                    ->middleware('permissao:'.P::NOTAS_VER->value);
                 Route::get('/tomadores', [NotaFiscalController::class, 'tomadores'])
                     ->middleware('permissao:'.P::NOTAS_EMITIR->value);
             });

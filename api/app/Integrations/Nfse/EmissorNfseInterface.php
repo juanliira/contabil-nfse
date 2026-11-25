@@ -23,6 +23,14 @@ interface EmissorNfseInterface
     /** Busca a NFS-e autorizada pela chave (`GET /nfse/{chave}`). */
     public function consultarNfse(string $chaveAcesso, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEmissao;
 
+    /** Pedido de registro de evento já assinado (`POST /nfse/{chave}/eventos`, síncrono). */
+    public function registrarEvento(string $chaveAcesso, string $pedidoAssinado, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEvento;
+
+    /**
+     * O evento já está registrado na nota? (`GET /nfse/{chave}/eventos/{tipo}`). null = sem resposta.
+     */
+    public function eventoRegistrado(string $chaveAcesso, string $tipoEvento, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?bool;
+
     /**
      * Parâmetros do convênio do município (`GET /parametros_municipais/{cMun}/convenio`), como vieram.
      *

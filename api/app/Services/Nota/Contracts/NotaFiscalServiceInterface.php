@@ -6,6 +6,7 @@ namespace App\Services\Nota\Contracts;
 
 use App\Data\Nota\EmitirNotaData;
 use App\Exceptions\Nota\DadosNotaInvalidosException;
+use App\Exceptions\Nota\DanfseIndisponivelException;
 use App\Exceptions\Nota\EmpresaNaoPodeEmitirException;
 use App\Exceptions\Nota\NotaNaoEncontradaException;
 use App\Models\Empresa;
@@ -30,6 +31,18 @@ interface NotaFiscalServiceInterface
      */
     public function emitir(User $autor, Empresa $empresa, EmitirNotaData $dados): array;
 
+    /**
+     * RN7: nova nota que substitui uma autorizada. A anterior só vira `substituida`
+     * quando a nova for autorizada; recusada a nova, nada muda na anterior.
+     *
+     * @return array{nota: NotaFiscal, criada: bool}
+     *
+     * @throws NotaNaoEncontradaException
+     * @throws EmpresaNaoPodeEmitirException
+     * @throws DadosNotaInvalidosException
+     */
+    public function substituir(User $autor, Empresa $empresa, int $notaId, EmitirNotaData $dados, string $codigoMotivo, string $motivo): array;
+
     /** @param  array{status?: ?string, de?: ?string, ate?: ?string, busca?: ?string}  $filtros */
     public function listar(Empresa $empresa, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator;
 
@@ -46,6 +59,16 @@ interface NotaFiscalServiceInterface
      * @throws NotaNaoEncontradaException
      */
     public function xml(Empresa $empresa, int $id): array;
+
+    /**
+     * PDF (DANFSe) da nota autorizada, cancelada ou substituída.
+     *
+     * @return array{conteudo: string, nomeArquivo: string}
+     *
+     * @throws NotaNaoEncontradaException
+     * @throws DanfseIndisponivelException
+     */
+    public function pdf(Empresa $empresa, int $id): array;
 
     /** RN8 para a tela de emissão, enquanto o valor é digitado. */
     public function estimar(Empresa $empresa, string $valor, ?CarbonImmutable $competencia): EstimativaImposto;
