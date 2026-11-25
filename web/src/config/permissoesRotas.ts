@@ -10,6 +10,8 @@ export type ExigenciaRota = Permissao | readonly Permissao[] | null;
 export const PERMISSOES_ROTAS = {
   "/": null,
   "/empresas": "empresas.ver",
+  "/notas": "notas.ver",
+  "/notas/emitir": "notas.emitir",
   "/usuarios": "usuarios.ver",
   "/auditoria": "auditoria.ver",
   "/conta": null,

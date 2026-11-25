@@ -7,7 +7,10 @@ namespace App\Console\Commands;
 use App\Enums\Empresa\AmbienteEmissaoEnum;
 use App\Exceptions\BusinessException;
 use App\Exceptions\NotFoundException;
+use App\Integrations\Assinatura\AssinadorXmlInterface;
+use App\Integrations\Nfse\EmissorNfseInterface;
 use App\Integrations\Nfse\ResultadoEmissao;
+use App\Integrations\Nfse\SefinNacional\SefinNacionalEmissor;
 use App\Integrations\Nfse\SituacaoEmissaoEnum;
 use App\Models\Atividade;
 use App\Models\Empresa;
@@ -24,7 +27,9 @@ use Illuminate\Console\Command;
 /**
  * Teste ponta a ponta com a Sefin (Etapa 3), antes de existir tela de emissão.
  * Só na produção restrita: lá a nota não tem valor fiscal. Sem `--enviar`,
- * monta, valida e assina, mas não envia nem gasta número.
+ * monta, valida e assina, mas não envia nem gasta número. Fala sempre com a Sefin
+ * de verdade, mesmo com NFSE_EMISSOR=falso no .env (esse é o propósito do comando);
+ * nos testes, o emissor vem do container.
  */
 class TestarEmissaoNfseCommand extends Command
 {
@@ -42,8 +47,11 @@ class TestarEmissaoNfseCommand extends Command
 
     protected $description = 'Emite uma NFS-e de teste na produção restrita da Sefin Nacional';
 
-    public function handle(EmissaoDpsService $emissao, NumeracaoDps $numeracao, CertificadoServiceInterface $certificados): int
+    public function handle(NumeracaoDps $numeracao, CertificadoServiceInterface $certificados, AssinadorXmlInterface $assinador): int
     {
+        $emissor = app()->runningUnitTests() ? app(EmissorNfseInterface::class) : new SefinNacionalEmissor;
+        $emissao = new EmissaoDpsService($certificados, $assinador, $emissor);
+
         $empresa = Empresa::query()->withoutGlobalScopes()->find((int) $this->argument('empresa'));
         $problema = $this->problema($empresa) ?? ($certificados->ativo($empresa) === null ? 'A empresa não tem certificado A1 ativo.' : null);
 

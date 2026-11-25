@@ -22,6 +22,7 @@ class ListarNotasRequest extends FormRequest
             'de' => ['nullable', 'date_format:Y-m-d'],
             'ate' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:de'],
             'busca' => ['nullable', 'string', 'max:100'],
+            'empresaId' => ['nullable', 'integer', 'min:1'],
             'page' => ['nullable', 'integer', 'min:1'],
             'perPage' => ['nullable', 'integer', 'min:1', 'max:100'],
         ];

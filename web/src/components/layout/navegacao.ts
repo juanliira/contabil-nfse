@@ -1,4 +1,4 @@
-import { Building2, History, LayoutDashboard, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import { Building2, FileText, History, LayoutDashboard, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 
 import type { RotaComPermissao } from "@/config/permissoesRotas";
 import type { TipoUsuario } from "@/types";
@@ -19,7 +19,7 @@ export interface GrupoNavegacao {
 }
 
 // Cada item declara só a rota; a permissão vem de `permissoesRotas`.
-// Etapas seguintes acrescentam Notas fiscais, Guias e Documentos.
+// Etapas seguintes acrescentam Guias e Documentos.
 export const NAVEGACAO: GrupoNavegacao[] = [
   {
     titulo: "Início",
@@ -27,6 +27,7 @@ export const NAVEGACAO: GrupoNavegacao[] = [
       { nome: "Painel", href: "/", icone: LayoutDashboard, noCelular: true },
       { nome: "Empresas", href: "/empresas", icone: Building2, noCelular: true, so: "escritorio" },
       { nome: "Minha empresa", href: "/empresas", icone: Building2, noCelular: true, so: "cliente" },
+      { nome: "Notas fiscais", href: "/notas", icone: FileText, noCelular: true },
     ],
   },
   {

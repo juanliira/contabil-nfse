@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Nota;
 
 use App\Data\Nota\EmitirNotaData;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Nota\BaixarZipNotasRequest;
 use App\Http\Requests\Nota\CancelarNotaRequest;
 use App\Http\Requests\Nota\EmitirNotaRequest;
 use App\Http\Requests\Nota\EstimarNotaRequest;
@@ -22,6 +23,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Notas de uma empresa (ESPECIFICACAO M4). A empresa passa sempre pelo recorte do usuário. */
 class NotaFiscalController extends Controller
@@ -45,6 +47,36 @@ class NotaFiscalController extends Controller
             paginaAtual: $resultado->currentPage(),
             itensNaPagina: $porPagina,
         );
+    }
+
+    /** T4: notas de todas as empresas visíveis (o cliente, só as dele). */
+    public function indexConta(ListarNotasRequest $request): JsonResponse
+    {
+        $porPagina = (int) $request->input('perPage', 20);
+        $filtros = [...$request->only(['status', 'de', 'ate', 'busca']), 'empresaId' => $request->integer('empresaId') ?: null];
+        $resultado = $this->notaService->listarVisiveis($request->user(), $filtros, (int) $request->input('page', 1), $porPagina);
+
+        return ApiResponseFactory::successList(
+            itens: NotaFiscalResource::collection($resultado->items()),
+            mensagem: 'Notas listadas.',
+            totalItens: $resultado->total(),
+            paginaAtual: $resultado->currentPage(),
+            itensNaPagina: $porPagina,
+        );
+    }
+
+    public function zip(BaixarZipNotasRequest $request, string $contaExternalId, int $empresaId): StreamedResponse
+    {
+        $empresa = $this->empresaService->buscar($request->user(), $empresaId);
+        $de = CarbonImmutable::parse((string) $request->validated('de'));
+        $ate = CarbonImmutable::parse((string) $request->validated('ate'));
+        $nome = "notas-{$empresa->cnpj}-{$de->format('Ymd')}-{$ate->format('Ymd')}.zip";
+
+        return response()->streamDownload(function () use ($empresa, $de, $ate): void {
+            $saida = fopen('php://output', 'wb');
+            $this->notaService->escreverZip($empresa, $de, $ate, $saida);
+            fclose($saida);
+        }, $nome, ['Content-Type' => 'application/zip', 'Cache-Control' => 'no-store']);
     }
 
     public function store(EmitirNotaRequest $request, string $contaExternalId, int $empresaId): JsonResponse

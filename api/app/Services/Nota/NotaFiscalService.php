@@ -25,6 +25,7 @@ use App\Repositories\Nota\Contracts\TomadorRepositoryInterface;
 use App\Services\Empresa\Contracts\EmpresaServiceInterface;
 use App\Services\Fiscal\CalculadoraSimples;
 use App\Services\Fiscal\EstimativaImposto;
+use App\Services\Midia\MidiaService;
 use App\Services\Nfse\Dps\IdentificadorDps;
 use App\Services\Nota\Contracts\NotaFiscalServiceInterface;
 use Carbon\CarbonImmutable;
@@ -32,6 +33,8 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use ZipStream\ZipStream;
 
 readonly class NotaFiscalService implements NotaFiscalServiceInterface
 {
@@ -105,6 +108,29 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
     public function listar(Empresa $empresa, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator
     {
         return $this->notas->listar($empresa, $filtros, $pagina, $porPagina);
+    }
+
+    public function listarVisiveis(User $usuario, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator
+    {
+        return $this->notas->listarDasEmpresas($this->empresas->idsVisiveis($usuario), $filtros, $pagina, $porPagina);
+    }
+
+    public function escreverZip(Empresa $empresa, CarbonImmutable $de, CarbonImmutable $ate, $saida): void
+    {
+        $zip = new ZipStream(outputStream: $saida, sendHttpHeaders: false, defaultEnableZeroHeader: true);
+
+        foreach ($this->notas->comDocumentosNoPeriodo($empresa, $de, $ate, (int) config('nfse.zip_limite_notas', 1000)) as $nota) {
+            $nome = $nota->competencia->format('Y-m').'/'.pathinfo($this->documentos->nomeArquivo($nota, 'x'), PATHINFO_FILENAME).'-'.$nota->status->value;
+            if (($xml = $this->documentos->xml($nota)) !== null) {
+                $zip->addFile("{$nome}.xml", $xml);
+            }
+            // Só o PDF já guardado: gerar centenas aqui travaria a requisição.
+            if ($nota->pdf_caminho !== null && ($pdf = Storage::disk(MidiaService::disco())->get($nota->pdf_caminho)) !== null) {
+                $zip->addFile("{$nome}.pdf", $pdf);
+            }
+        }
+
+        $zip->finish();
     }
 
     public function buscar(Empresa $empresa, int $id): NotaFiscal

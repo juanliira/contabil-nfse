@@ -7,6 +7,7 @@ namespace Tests\Feature\Comandos;
 use App\Enums\Permissao\PapelEnum;
 use App\Models\Certificado;
 use App\Models\Empresa;
+use App\Models\NotaFiscal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
@@ -57,6 +58,42 @@ class PrepararE2eTest extends TestCase
         Storage::disk('s3')->assertExists("cert-{$cadastradaAMao->id}");
         $this->assertFalse(Empresa::query()->withoutGlobalScopes()->whereKey($e2e->id)->exists());
         $this->assertTrue(Empresa::query()->withoutGlobalScopes()->whereKey($cadastradaAMao->id)->exists());
+    }
+
+    private function nota(Empresa $empresa, int $numero): NotaFiscal
+    {
+        $nota = NotaFiscal::query()->withoutGlobalScopes()->create([
+            'conta_id' => $empresa->conta_id, 'empresa_id' => $empresa->id, 'referencia' => "r{$numero}", 'status' => 'processando',
+            'ambiente' => 'producao_restrita', 'serie_dps' => '1', 'numero_dps' => $numero, 'id_dps' => "DPS{$numero}", 'competencia' => now()->toDateString(),
+            'valor_servico' => '10.00', 'descricao' => 'x', 'aliquota_efetiva' => '6', 'imposto_estimado' => '0.60', 'dados_fiscais' => [],
+        ]);
+        Storage::disk('s3')->put("contas/{$empresa->conta_id}/empresas/{$empresa->id}/notas/{$nota->id}/nfse.xml", '<NFSe/>');
+
+        return $nota;
+    }
+
+    #[Test]
+    public function limpa_as_notas_da_suite_e_nunca_as_de_empresa_cadastrada_a_mao(): void
+    {
+        Storage::fake('s3');
+        $this->app['env'] = 'local';
+        $dono = $this->criarUsuario(PapelEnum::DONO);
+        $dono->conta->forceFill(['demo' => true])->save();
+        $daSuite = $this->criarEmpresa($dono, ['cnpj' => '11222333000181']);
+        $e2e = $this->criarEmpresa($dono, ['razao_social' => 'E2E COM NOTA LTDA']);
+        $cadastradaAMao = $this->criarEmpresa($dono, ['razao_social' => 'EMPRESA REAL LTDA']);
+        $daSuiteNota = $this->nota($daSuite, 1);
+        $this->nota($e2e, 1);
+        $real = $this->nota($cadastradaAMao, 1);
+
+        $this->artisan('e2e:preparar')->assertSuccessful();
+
+        $this->assertFalse(NotaFiscal::query()->withoutGlobalScopes()->whereKey($daSuiteNota->id)->exists());
+        Storage::disk('s3')->assertMissing("contas/{$daSuite->conta_id}/empresas/{$daSuite->id}/notas/{$daSuiteNota->id}/nfse.xml");
+        // Empresa "E2E" com nota também sai (a FK de nota não deixaria sem limpar antes).
+        $this->assertFalse(Empresa::query()->withoutGlobalScopes()->whereKey($e2e->id)->exists());
+        $this->assertTrue(NotaFiscal::query()->withoutGlobalScopes()->whereKey($real->id)->exists());
+        Storage::disk('s3')->assertExists("contas/{$cadastradaAMao->conta_id}/empresas/{$cadastradaAMao->id}/notas/{$real->id}/nfse.xml");
     }
 
     #[Test]

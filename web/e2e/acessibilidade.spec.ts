@@ -55,5 +55,17 @@ test("telas principais sem violações de acessibilidade (tema claro e escuro)",
     await semViolacoes(page, `segurança (${tema})`);
     await visitar(page, "/auditoria", "Auditoria");
     await semViolacoes(page, `auditoria (${tema})`);
+    await visitar(page, "/notas", "Notas fiscais");
+    await semViolacoes(page, `notas (${tema})`);
+    // Detalhe: a nota mais recente, se a suíte já tiver emitido alguma.
+    const primeira = page.getByRole("list", { name: "Notas fiscais" }).getByRole("link").first();
+    if (await primeira.isVisible().catch(() => false)) {
+      await primeira.click();
+      await expect(page.getByRole("heading", { name: /NFS-e|Nota/ }).first()).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await semViolacoes(page, `nota (${tema})`);
+    }
+    await visitar(page, "/notas/emitir", /Emitir nota fiscal/);
+    await semViolacoes(page, `emitir nota (${tema})`);
   }
 });

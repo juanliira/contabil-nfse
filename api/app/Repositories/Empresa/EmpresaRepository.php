@@ -41,6 +41,11 @@ class EmpresaRepository implements EmpresaRepositoryInterface
         return $empresa;
     }
 
+    public function idsVisiveis(User $usuario): Builder
+    {
+        return $this->visiveis($usuario)->select('empresas.id');
+    }
+
     public function cnpjEmUso(int $contaId, string $cnpj, ?int $ignorarId = null): bool
     {
         return Empresa::query()->withoutGlobalScopes()

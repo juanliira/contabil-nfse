@@ -8,6 +8,7 @@ use App\Exceptions\Empresa\EmpresaNaoEncontradaException;
 use App\Models\Empresa;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 
 interface EmpresaRepositoryInterface
 {
@@ -18,6 +19,9 @@ interface EmpresaRepositoryInterface
      * @param  array{busca?: ?string, ativa?: ?bool}  $filtros
      */
     public function listarVisiveis(User $usuario, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator;
+
+    /** Ids das empresas que a pessoa vê, como subconsulta (mesmo recorte da listagem). */
+    public function idsVisiveis(User $usuario): Builder;
 
     /**
      * @throws EmpresaNaoEncontradaException

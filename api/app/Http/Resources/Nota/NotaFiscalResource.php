@@ -62,6 +62,11 @@ class NotaFiscalResource extends JsonResource
             'emailEnviadoEm' => $this->email_enviado_em?->toIso8601String(),
             'autorizadaEm' => $this->autorizada_em?->toIso8601String(),
             'criadaEm' => $this->created_at->toIso8601String(),
+            'empresa' => $this->whenLoaded('empresa', fn () => [
+                'id' => $this->empresa->id,
+                'nome' => $this->empresa->nomeExibicao(),
+                'cnpj' => $this->empresa->cnpj,
+            ]),
             'eventos' => $this->whenLoaded('eventos', fn () => $this->eventos->map(fn ($e) => [
                 'tipo' => $e->tipo->value,
                 'rotulo' => $e->tipo->rotulo(),

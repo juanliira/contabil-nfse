@@ -62,6 +62,10 @@ return [
     // Nota em `processando` sem mudança há mais que isso: o job se perdeu e volta para a fila.
     'processando_parada_minutos' => 5,
 
+    // ZIP por período (M4): teto de notas por arquivo e de dias por pedido.
+    'zip_limite_notas' => 1000,
+    'zip_limite_dias' => 366,
+
     // D15: a resposta do convênio vale por esse tempo antes de consultar de novo.
     'convenio_validade_dias' => 7,
 

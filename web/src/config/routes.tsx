@@ -17,6 +17,9 @@ const Usuarios = lazy(() => import("@/pages/Usuarios"));
 const Empresas = lazy(() => import("@/pages/Empresas"));
 const EmpresaDetalhe = lazy(() => import("@/pages/EmpresaDetalhe"));
 const Auditoria = lazy(() => import("@/pages/Auditoria"));
+const Notas = lazy(() => import("@/pages/Notas"));
+const EmitirNota = lazy(() => import("@/pages/EmitirNota"));
+const NotaDetalhe = lazy(() => import("@/pages/NotaDetalhe"));
 const Conta = lazy(() => import("@/pages/Conta"));
 const Seguranca = lazy(() => import("@/pages/Seguranca"));
 const AcessoNegado = lazy(() => import("@/pages/AcessoNegado"));
@@ -41,6 +44,9 @@ export const routes: RouteObject[] = [
   protegida("/", <Painel />),
   protegida("/empresas", <Empresas />),
   { path: "/empresas/:id", element: <ProtectedRoute permissao={permissaoDaRota("/empresas")}><EmpresaDetalhe /></ProtectedRoute> },
+  protegida("/notas", <Notas />),
+  protegida("/notas/emitir", <EmitirNota />),
+  { path: "/notas/:empresaId/:notaId", element: <ProtectedRoute permissao={permissaoDaRota("/notas")}><NotaDetalhe /></ProtectedRoute> },
   protegida("/usuarios", <Usuarios />),
   protegida("/auditoria", <Auditoria />),
   protegida("/conta", <Conta />),

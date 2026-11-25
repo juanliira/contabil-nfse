@@ -108,6 +108,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
                 ->where('cnpj', '[0-9]{14}')
                 ->middleware(['permissao:'.P::EMPRESAS_GERENCIAR->value, 'throttle:20,1']);
 
+            // T4: notas de todas as empresas que a pessoa vê (o recorte é do service).
+            Route::get('/notas', [NotaFiscalController::class, 'indexConta'])
+                ->middleware('permissao:'.P::NOTAS_VER->value);
+
             Route::prefix('/empresas/{empresaId}')->whereNumber('empresaId')->group(function () {
                 Route::get('/', [EmpresaController::class, 'show'])
                     ->middleware('permissao:'.P::EMPRESAS_VER->value);
@@ -153,6 +157,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
                     ->middleware('permissao:'.P::NOTAS_VER->value);
                 Route::post('/notas', [NotaFiscalController::class, 'store'])
                     ->middleware(['permissao:'.P::NOTAS_EMITIR->value, 'throttle:30,1']);
+                Route::get('/notas/zip', [NotaFiscalController::class, 'zip'])
+                    ->middleware(['permissao:'.P::NOTAS_VER->value, 'throttle:6,1']);
                 Route::get('/notas/estimativa', [NotaFiscalController::class, 'estimativa'])
                     ->middleware('permissao:'.P::NOTAS_EMITIR->value);
                 Route::get('/notas/{notaId}', [NotaFiscalController::class, 'show'])->whereNumber('notaId')

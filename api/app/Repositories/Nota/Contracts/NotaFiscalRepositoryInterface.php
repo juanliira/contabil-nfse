@@ -11,6 +11,7 @@ use App\Models\Empresa;
 use App\Models\NotaFiscal;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 interface NotaFiscalRepositoryInterface
@@ -29,6 +30,20 @@ interface NotaFiscalRepositoryInterface
      * @param  array{status?: ?string, de?: ?string, ate?: ?string, busca?: ?string}  $filtros
      */
     public function listar(Empresa $empresa, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator;
+
+    /**
+     * Notas de várias empresas (T4 do escritório; o cliente, só as dele).
+     *
+     * @param  array{status?: ?string, de?: ?string, ate?: ?string, busca?: ?string, empresaId?: ?int}  $filtros
+     */
+    public function listarDasEmpresas(Builder $idsEmpresas, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator;
+
+    /**
+     * Notas com XML no período (ZIP por período).
+     *
+     * @return Collection<int, NotaFiscal>
+     */
+    public function comDocumentosNoPeriodo(Empresa $empresa, CarbonImmutable $de, CarbonImmutable $ate, int $limite): Collection;
 
     /** Trava a linha (FOR UPDATE) fora do recorte da conta: uso de job. Chamar em transação. */
     public function travar(int $id): ?NotaFiscal;

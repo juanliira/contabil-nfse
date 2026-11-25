@@ -21,6 +21,8 @@ class AtividadeResource extends JsonResource
             'nbs' => $this->nbs,
             'descricao' => $this->descricao,
             'padrao' => $this->padrao,
+            // Serviço de construção: a nota precisa do CNO ou do endereço da obra (E0370).
+            'exigeObra' => in_array($this->codigo_tributacao_nacional, (array) config('nfse.servicos_com_obra'), true),
         ];
     }
 }

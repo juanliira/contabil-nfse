@@ -6,6 +6,8 @@ namespace App\Console\Commands;
 
 use App\Models\Certificado;
 use App\Models\Empresa;
+use App\Models\NotaFiscal;
+use App\Models\Tomador;
 use App\Models\User;
 use App\Services\Midia\MidiaService;
 use Illuminate\Console\Command;
@@ -16,7 +18,8 @@ use Illuminate\Support\Facades\Storage;
  * Deixa a conta de demonstração no estado que a suíte e2e espera, antes e
  * depois de rodar. Só em ambiente local e só em contas `demo`:
  * - apaga usuários convidados pela suíte (e-mail `@e2e.invalid`), empresas que ela
- *   cadastrou (razão social "E2E ...") e o certificado da empresa fictícia do seed.
+ *   cadastrou (razão social "E2E ..."), o certificado, as notas e os tomadores da
+ *   empresa fictícia do seed.
  *   Empresas cadastradas à mão na conta demo ficam intactas;
  * - `dono@demo.local` fica com duas etapas ativas e a chave fixa abaixo
  *   (a mesma de `web/e2e/helpers.ts`), para a suíte gerar o código;
@@ -54,6 +57,14 @@ class PrepararE2eCommand extends Command
                 ->whereIn('conta_id', $contasDemo)
                 ->where(fn ($q) => $q->where('cnpj', self::CNPJ_EMPRESA_DEMO)->orWhere('razao_social', 'like', 'E2E %'))
                 ->pluck('id');
+
+            // Notas que a suíte emitiu (emissor falso, sem valor fiscal): XML, PDF e evento no bucket também.
+            NotaFiscal::query()->withoutGlobalScopes()->whereIn('empresa_id', $empresasDaSuite)->get()
+                ->each(function (NotaFiscal $n): void {
+                    Storage::disk(MidiaService::disco())->deleteDirectory("contas/{$n->conta_id}/empresas/{$n->empresa_id}/notas/{$n->id}");
+                    $n->delete();
+                });
+            Tomador::query()->withoutGlobalScopes()->whereIn('empresa_id', $empresasDaSuite)->delete();
 
             Certificado::query()->withoutGlobalScopes()->whereIn('empresa_id', $empresasDaSuite)->get()
                 ->each(function (Certificado $c): void {

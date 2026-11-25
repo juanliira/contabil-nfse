@@ -13,6 +13,7 @@ use App\Models\NotaFiscal;
 use App\Repositories\Nota\Contracts\NotaFiscalRepositoryInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class NotaFiscalRepository implements NotaFiscalRepositoryInterface
@@ -34,10 +35,37 @@ class NotaFiscalRepository implements NotaFiscalRepositoryInterface
 
     public function listar(Empresa $empresa, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator
     {
+        return $this->filtrar($empresa->notas()->getQuery(), $filtros)
+            ->orderByDesc('id')
+            ->paginate(perPage: $porPagina, page: $pagina);
+    }
+
+    public function listarDasEmpresas(Builder $idsEmpresas, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator
+    {
+        return $this->filtrar(NotaFiscal::query()->whereIn('empresa_id', $idsEmpresas), $filtros)
+            ->when($filtros['empresaId'] ?? null, fn ($q, $id) => $q->where('empresa_id', $id))
+            ->with('empresa:id,razao_social,nome_fantasia,cnpj')
+            ->orderByDesc('id')
+            ->paginate(perPage: $porPagina, page: $pagina);
+    }
+
+    public function comDocumentosNoPeriodo(Empresa $empresa, CarbonImmutable $de, CarbonImmutable $ate, int $limite): Collection
+    {
+        return $empresa->notas()
+            ->whereNotNull('xml_caminho')
+            ->whereBetween('competencia', [$de->toDateString(), $ate->toDateString()])
+            ->orderBy('competencia')->orderBy('id')
+            ->limit($limite)
+            ->get();
+    }
+
+    /** @param  array{status?: ?string, de?: ?string, ate?: ?string, busca?: ?string}  $filtros */
+    private function filtrar(Builder $consulta, array $filtros): Builder
+    {
         $busca = trim((string) ($filtros['busca'] ?? ''));
         $digitos = preg_replace('/\D/', '', $busca);
 
-        return $empresa->notas()
+        return $consulta
             ->when($filtros['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->when($filtros['de'] ?? null, fn ($q, $de) => $q->where('competencia', '>=', $de))
             ->when($filtros['ate'] ?? null, fn ($q, $ate) => $q->where('competencia', '<=', $ate))
@@ -50,9 +78,7 @@ class NotaFiscalRepository implements NotaFiscalRepositoryInterface
                             ->orWhere('numero_nfse', $digitos);
                     }
                 });
-            })
-            ->orderByDesc('id')
-            ->paginate(perPage: $porPagina, page: $pagina);
+            });
     }
 
     public function travar(int $id): ?NotaFiscal

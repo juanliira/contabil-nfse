@@ -19,6 +19,9 @@ final class EmissorNfseFalso implements EmissorNfseInterface
     /** @var array<string, string> Id da DPS => chave das que "geraram" nota */
     private array $geradas = [];
 
+    /** @var array<string, string> Id da DPS => DPS recebida (para montar a NFS-e simulada) */
+    private array $dpsRecebidas = [];
+
     /** No cenário incerta: a Sefin gerou a nota antes de a resposta se perder? */
     public bool $incertaGeraNota = true;
 
@@ -64,6 +67,7 @@ final class EmissorNfseFalso implements EmissorNfseInterface
     public function emitir(string $dpsAssinada, string $idDps, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEmissao
     {
         $this->enviadas[] = $dpsAssinada;
+        $this->dpsRecebidas[$idDps] = $dpsAssinada;
 
         return match ($this->cenario) {
             SituacaoEmissaoEnum::AUTORIZADA => $this->gerar($idDps),
@@ -91,7 +95,7 @@ final class EmissorNfseFalso implements EmissorNfseInterface
 
         return $idDps === false
             ? ResultadoEmissao::incerta('', 'Nota não encontrada no emissor falso.')
-            : new ResultadoEmissao(SituacaoEmissaoEnum::AUTORIZADA, $idDps, $chaveAcesso, $this->xmlNfse($chaveAcesso));
+            : new ResultadoEmissao(SituacaoEmissaoEnum::AUTORIZADA, $idDps, $chaveAcesso, $this->xmlNfse($chaveAcesso, $idDps));
     }
 
     public function consultarConvenio(string $municipioIbge, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ?array
@@ -103,7 +107,7 @@ final class EmissorNfseFalso implements EmissorNfseInterface
     {
         $chave = $this->geradas[$idDps] ??= $this->chave($idDps, count($this->geradas) + 1);
 
-        return new ResultadoEmissao(SituacaoEmissaoEnum::AUTORIZADA, $idDps, $chave, $this->xmlNfse($chave));
+        return new ResultadoEmissao(SituacaoEmissaoEnum::AUTORIZADA, $idDps, $chave, $this->xmlNfse($chave, $idDps));
     }
 
     /**
@@ -127,11 +131,10 @@ final class EmissorNfseFalso implements EmissorNfseInterface
         return ResultadoEmissao::incerta($idDps, 'Tempo esgotado (emissor falso).');
     }
 
-    private function xmlNfse(string $chave): string
+    private function xmlNfse(string $chave, string $idDps): string
     {
-        $numero = (string) (int) substr($chave, -6);
+        $numero = (string) (int) substr($chave, 23, 13);
 
-        return '<?xml version="1.0" encoding="UTF-8"?><NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS'.$chave.'">'
-            .'<nNFSe>'.$numero.'</nNFSe></infNFSe></NFSe>';
+        return NfseFicticia::deDps($this->dpsRecebidas[$idDps], $chave, $numero);
     }
 }

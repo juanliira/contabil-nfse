@@ -54,3 +54,27 @@ export const codigoDuasEtapasSchema = z
   .trim()
   .min(6, "Digite o código de 6 dígitos.")
   .max(20, "Código inválido.");
+
+export function cpfValido(valor: string): boolean {
+  const d = valor.replace(/\D/g, "");
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  const digito = (tamanho: number) => {
+    const soma = Array.from({ length: tamanho }, (_, i) => Number(d[i]) * (tamanho + 1 - i)).reduce((a, b) => a + b, 0);
+    const resto = (soma * 10) % 11;
+    return resto === 10 ? 0 : resto;
+  };
+  return digito(9) === Number(d[9]) && digito(10) === Number(d[10]);
+}
+
+export function formatarCpf(valor: string): string {
+  const d = valor.replace(/\D/g, "").slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
+  if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+}
+
+/** CPF (11 dígitos) ou CNPJ (14), como vem da API. */
+export function formatarDocumento(documento: string): string {
+  return documento.replace(/\D/g, "").length === 11 ? formatarCpf(documento) : formatarCnpj(documento);
+}

@@ -47,6 +47,20 @@ interface NotaFiscalServiceInterface
     public function listar(Empresa $empresa, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator;
 
     /**
+     * Notas de todas as empresas que a pessoa vê (T4; o cliente, só as dele).
+     *
+     * @param  array{status?: ?string, de?: ?string, ate?: ?string, busca?: ?string, empresaId?: ?int}  $filtros
+     */
+    public function listarVisiveis(User $usuario, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator;
+
+    /**
+     * ZIP com XML e PDF das notas do período, escrito direto em `$saida` (sem arquivo temporário).
+     *
+     * @param  resource  $saida
+     */
+    public function escreverZip(Empresa $empresa, CarbonImmutable $de, CarbonImmutable $ate, $saida): void;
+
+    /**
      * @throws NotaNaoEncontradaException
      */
     public function buscar(Empresa $empresa, int $id): NotaFiscal;

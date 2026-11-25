@@ -343,6 +343,57 @@ class EmissaoNotaTest extends TestCase
     }
 
     #[Test]
+    public function lista_da_conta_respeita_o_recorte_do_cliente(): void
+    {
+        $outraEmpresa = $this->criarEmpresa($this->dono, ['cnpj' => '11444777000161']);
+        Atividade::query()->create([
+            'conta_id' => $outraEmpresa->conta_id, 'empresa_id' => $outraEmpresa->id,
+            'codigo_tributacao_nacional' => '010401', 'item_lista_servico' => '01.04', 'descricao' => 'Outra', 'padrao' => true,
+        ]);
+        app(CertificadoServiceInterface::class)->enviar($this->dono, $outraEmpresa, $this->arquivoPfx($this->gerarPfx('11444777000161', 's')), 's');
+        $this->emitir($this->cliente)->assertCreated();
+        $this->emitir($this->dono, [], $outraEmpresa)->assertCreated();
+
+        $url = "/api/conta/{$this->dono->conta->external_id}/notas";
+        $this->actingAs($this->dono)->getJson($url)->assertOk()->assertJsonCount(2, 'payload')->assertJsonPath('payload.0.empresa.id', $outraEmpresa->id);
+        $this->getJson($url.'?empresaId='.$this->empresa->id)->assertJsonCount(1, 'payload');
+        // O cliente só vê as notas das empresas dele, mesmo pedindo a outra.
+        $this->actingAs($this->cliente)->getJson($url)->assertJsonCount(1, 'payload')->assertJsonPath('payload.0.empresa.id', $this->empresa->id);
+        $this->getJson($url.'?empresaId='.$outraEmpresa->id)->assertJsonCount(0, 'payload');
+    }
+
+    #[Test]
+    public function zip_do_periodo_traz_xml_e_pdf(): void
+    {
+        $this->emitir($this->cliente)->assertCreated();
+        $this->emitir($this->cliente, ['competencia' => now()->subYears(2)->toDateString()])->assertCreated();
+        $hoje = now()->toDateString();
+
+        $resposta = $this->get($this->urlEmpresa($this->empresa, "/notas/zip?de={$hoje}&ate={$hoje}"))->assertOk();
+        $arquivo = sys_get_temp_dir().'/notas-'.bin2hex(random_bytes(4)).'.zip';
+        file_put_contents($arquivo, $resposta->streamedContent());
+        $zip = new \PharData($arquivo, 0, null, \Phar::ZIP);
+        $nomes = [];
+        foreach (new \RecursiveIteratorIterator($zip) as $item) {
+            $nomes[] = basename((string) $item);
+        }
+        unlink($arquivo);
+
+        $this->assertCount(2, $nomes);
+        $this->assertCount(1, array_filter($nomes, fn ($n) => str_ends_with($n, '.xml')));
+        $this->assertCount(1, array_filter($nomes, fn ($n) => str_ends_with($n, '.pdf')));
+        $this->get($this->urlEmpresa($this->empresa, '/notas/zip?de=2024-01-01&ate=2026-01-01'))->assertStatus(422);
+    }
+
+    #[Test]
+    public function atividade_diz_quando_exige_obra(): void
+    {
+        $this->actingAs($this->cliente)->getJson($this->urlEmpresa($this->empresa, '/atividades'))->assertJsonPath('payload.0.exigeObra', false);
+        $this->atividade->update(['codigo_tributacao_nacional' => '070202', 'item_lista_servico' => '07.02']);
+        $this->getJson($this->urlEmpresa($this->empresa, '/atividades'))->assertJsonPath('payload.0.exigeObra', true);
+    }
+
+    #[Test]
     public function xml_baixa_autenticado_e_sem_cache(): void
     {
         $this->emitir($this->cliente)->assertCreated();

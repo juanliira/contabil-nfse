@@ -214,6 +214,8 @@ export interface Atividade {
   nbs: string | null;
   descricao: string;
   padrao: boolean;
+  /** Serviço de construção: a nota pede o CNO ou o endereço da obra (E0370). */
+  exigeObra: boolean;
 }
 
 export interface TextoDescricao {
@@ -233,4 +235,89 @@ export interface DadosCnpj {
   endereco: Endereco;
   cnaes: { codigo: string; descricao: string }[];
   situacao: string | null;
+}
+
+/* Notas fiscais (Etapa 4, ESPECIFICACAO §7). Dinheiro sempre em string decimal. */
+
+export type StatusNota = "agendada" | "processando" | "incerta" | "autorizada" | "rejeitada" | "cancelada" | "substituida";
+
+export type TipoTomador = "cnpj" | "cpf";
+
+export interface EnderecoTomador {
+  municipioIbge: string;
+  cep: string;
+  logradouro: string;
+  numero: string | null;
+  bairro: string;
+  complemento: string | null;
+}
+
+export interface ErroSefin {
+  codigo: string;
+  descricao: string;
+  complemento: string | null;
+}
+
+export interface EventoNota {
+  tipo: string;
+  rotulo: string;
+  statusNovo: StatusNota | null;
+  detalhe: Record<string, unknown> | null;
+  por: string | null;
+  em: string;
+}
+
+export interface NotaFiscal {
+  id: number;
+  referencia: string;
+  status: StatusNota;
+  statusRotulo: string;
+  ambiente: AmbienteEmissao;
+  numeroNfse: string | null;
+  chaveAcesso: string | null;
+  serieDps: string;
+  numeroDps: number;
+  competencia: string;
+  valorServico: string;
+  impostoEstimado: string;
+  aliquotaEfetiva: string;
+  valorLiquido: string | null;
+  descricao: string;
+  issRetido: boolean;
+  tomador: { tipo: TipoTomador; documento: string; nome: string; email: string | null } | null;
+  atividade: { id: number | null; codigoTributacaoNacional: string | null; itemListaServico: string | null; descricao: string | null };
+  rejeicao: { codigo: string; mensagem: string | null; erros: ErroSefin[] } | null;
+  cancelamento: { em: string; codigoMotivo: string | null; motivo: string | null } | null;
+  substituiNotaId: number | null;
+  temXml: boolean;
+  temPdf: boolean;
+  emailEnviadoEm: string | null;
+  autorizadaEm: string | null;
+  criadaEm: string;
+  /** Só na lista da conta (T4). */
+  empresa?: { id: number; nome: string; cnpj: string };
+  /** Só no detalhe. */
+  eventos?: EventoNota[];
+}
+
+export interface TomadorRecente {
+  id: number;
+  tipo: TipoTomador;
+  documento: string;
+  nome: string;
+  email: string | null;
+  endereco: EnderecoTomador | null;
+  ultimoUsoEm: string | null;
+  ultimaNota: { valorServico: string; descricao: string; atividadeId: number | null } | null;
+}
+
+export interface EstimativaImposto {
+  anexo: AnexoSimples;
+  faixa: number;
+  receitaBruta12Meses: string;
+  aliquotaEfetiva: string;
+  impostoEstimado: string;
+  partilha: Record<string, string>;
+  cppForaDoDas: boolean;
+  acimaDoLimite: boolean;
 }
