@@ -1,6 +1,6 @@
 import { api } from "@/lib/api";
 import { toApiError } from "@/lib/apiError";
-import type { EstimativaImposto, NotaFiscal, RespostaApi, RespostaListaApi, StatusNota, TomadorRecente } from "@/types";
+import type { EstimativaImposto, NotaFiscal, RespostaApi, RespostaListaApi, ResumoCarteira, ResumoEmpresa, StatusNota, TomadorRecente } from "@/types";
 
 export interface FiltrosNotas {
   empresaId?: number;
@@ -101,6 +101,25 @@ class NotaService {
       return data.payload;
     } catch (erro) {
       throw toApiError(erro, "Não foi possível cancelar a nota.");
+    }
+  }
+
+  /** Números do painel da empresa (M8). `mes` no formato "AAAA-MM"; sem ele, o mês corrente. */
+  async resumoEmpresa(contaId: string, empresaId: number, mes?: string): Promise<ResumoEmpresa> {
+    try {
+      const { data } = await api.get<RespostaApi<ResumoEmpresa>>(`${daEmpresa(contaId, empresaId)}/notas/resumo`, { params: { mes } });
+      return data.payload;
+    } catch (erro) {
+      throw toApiError(erro, "Não foi possível carregar o resumo da empresa.");
+    }
+  }
+
+  async resumoCarteira(contaId: string, mes?: string): Promise<ResumoCarteira> {
+    try {
+      const { data } = await api.get<RespostaApi<ResumoCarteira>>(`${conta(contaId)}/notas/resumo`, { params: { mes } });
+      return data.payload;
+    } catch (erro) {
+      throw toApiError(erro, "Não foi possível carregar o resumo das notas.");
     }
   }
 

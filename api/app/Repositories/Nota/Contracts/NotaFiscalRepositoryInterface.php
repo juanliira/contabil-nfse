@@ -63,7 +63,7 @@ interface NotaFiscalRepositoryInterface
     /** @return Collection<int, int> ids das notas em `processando` sem mudança desde `$antes` (job perdido) */
     public function processandoParadas(CarbonImmutable $antes, int $limite): Collection;
 
-    /** Soma das notas autorizadas da empresa com competência no intervalo [de, ate]. */
+    /** Soma das notas vigentes (autorizadas; substituídas e canceladas fora) com competência em [de, ate]. */
     public function receitaAutorizada(Empresa $empresa, CarbonImmutable $de, CarbonImmutable $ate): string;
 
     /**
@@ -73,6 +73,23 @@ interface NotaFiscalRepositoryInterface
      * @return Collection<int, NotaFiscal> por tomador_id
      */
     public function ultimaPorTomador(Empresa $empresa, array $tomadorIds): Collection;
+
+    /**
+     * Faturamento (notas vigentes) e quantidade por mês, das empresas dadas, no intervalo.
+     *
+     * @return array<string, array{faturamento: string, notas: int}> chave "AAAA-MM"
+     */
+    public function totaisPorMes(Builder $idsEmpresas, CarbonImmutable $de, CarbonImmutable $ate): array;
+
+    /** @return Collection<int, NotaFiscal> as mais recentes das empresas dadas */
+    public function recentes(Builder $idsEmpresas, int $limite): Collection;
+
+    /**
+     * O que pede atenção: recusadas desde `$desde` e incertas (com e sem consulta pendente).
+     *
+     * @return array{rejeitadas: Collection<int, NotaFiscal>, incertas: int, incertasSemResposta: Collection<int, NotaFiscal>}
+     */
+    public function pedindoAtencao(Builder $idsEmpresas, CarbonImmutable $desde, int $limite): array;
 
     /** Primeira competência com nota autorizada, para a proporção da receita inicial (RN8). */
     public function primeiraCompetenciaAutorizada(Empresa $empresa): ?CarbonImmutable;

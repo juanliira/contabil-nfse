@@ -15,9 +15,13 @@ import {
   ShieldAlert,
   ShieldCheck,
   UserPlus,
+  XCircle,
+  RefreshCw,
 } from "lucide-react";
 
 import { RequisitosEmpresa } from "@/components/empresas/RequisitosEmpresa";
+import { ResumoDoMes } from "@/components/painel/ResumoDoMes";
+import { UltimasNotas } from "@/components/painel/UltimasNotas";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Carimbo } from "@/components/shared/Carimbo";
@@ -31,11 +35,13 @@ import { useToast } from "@/hooks/use-toast";
 import { usePermissao } from "@/hooks/usePermissao";
 import { formatarData } from "@/lib/datas";
 import { primeiroNome, saudacao } from "@/lib/formatos";
+import { mesPorExtenso } from "@/lib/notas";
 import { queryKeys } from "@/lib/queryKeys";
 import { cn } from "@/lib/utils";
 import { formatarCnpj, formatarTelefone } from "@/lib/validations";
 import { contaService } from "@/services/contaService";
 import { empresaService } from "@/services/empresaService";
+import { notaService } from "@/services/notaService";
 import type { Empresa } from "@/types";
 
 const DIAS_ALERTA_CERTIFICADO = 30;
@@ -77,7 +83,16 @@ function precisaAtencao(e: Empresa): boolean {
 
 function PainelEscritorio() {
   const { can } = usePermissao();
+  const { conta } = useAuth();
+  const contaId = conta?.externalId ?? "";
   const { empresas } = useEmpresaAtual();
+  const resumo = useQuery({
+    queryKey: queryKeys.notas.resumoCarteira(contaId),
+    queryFn: () => notaService.resumoCarteira(contaId),
+    enabled: contaId !== "" && can("notas.ver"),
+  });
+  const r = resumo.data;
+  const notasComProblema = (r?.rejeitadas.length ?? 0) + (r?.incertasSemResposta.length ?? 0);
   const ativas = empresas.filter((e) => e.ativa);
   const prontas = ativas.filter((e) => e.podeEmitir).length;
   const atencao = ativas.filter(precisaAtencao);
@@ -85,9 +100,11 @@ function PainelEscritorio() {
   return (
     <div className="space-y-6">
       <AcoesRapidas>
-        {can("empresas.gerenciar") && <AcaoRapida href="/empresas?nova=1" icone={Building2} rotulo="Nova empresa" destaque />}
+        {can("notas.emitir") && prontas > 0 && <AcaoRapida href="/notas/emitir" icone={FilePlus2} rotulo="Emitir nota" destaque />}
+        {can("empresas.gerenciar") && <AcaoRapida href="/empresas?nova=1" icone={Building2} rotulo="Nova empresa" destaque={!can("notas.emitir") || prontas === 0} />}
+        {can("notas.ver") && <AcaoRapida href="/notas" icone={FileText} rotulo="Notas fiscais" />}
         {can("clientes.gerenciar") && <AcaoRapida href="/usuarios?tipo=cliente" icone={UserPlus} rotulo="Convidar cliente" />}
-        <AcaoRapida href="/empresas" icone={FileText} rotulo="Ver empresas" />
+        <AcaoRapida href="/empresas" icone={Building2} rotulo="Ver empresas" />
         {can("auditoria.ver") && <AcaoRapida href="/auditoria" icone={History} rotulo="Auditoria" />}
         {can("conta.gerenciar") && <AcaoRapida href="/conta" icone={Settings} rotulo="Dados do escritório" />}
       </AcoesRapidas>
@@ -115,10 +132,34 @@ function PainelEscritorio() {
                 <>, nenhuma pendência.</>
               )}
             </p>
+            {r && (
+              <p className="mt-4 border-t border-dashed pt-4 text-[15px] text-muted-foreground">
+                Em {mesPorExtenso(r.competencia)}: <span className="num font-semibold text-foreground">{plural(r.mes.notas, "nota autorizada", "notas autorizadas")}</span>, somando{" "}
+                <Valor decimal={r.mes.faturamento} className="text-[17px] text-foreground" />.
+              </p>
+            )}
           </Folha>
 
-          <ParaFazerAgora resumo={plural(atencao.length, "empresa", "empresas")}>
-            {atencao.length === 0 ? (
+          <ParaFazerAgora resumo={plural(atencao.length + notasComProblema, "item", "itens")}>
+            {r?.incertasSemResposta.map((n) => (
+              <ItemParaFazer
+                key={`incerta-${n.id}`}
+                icone={RefreshCw}
+                titulo={`Nota sem resposta da Receita: ${n.empresa?.nome ?? ""}`}
+                detalhe="O sistema consultou por 24 horas e a Receita não respondeu. Confira no portal nacional antes de emitir de novo."
+                acao={{ rotulo: "Ver a nota", href: `/notas/${n.empresa?.id}/${n.id}` }}
+              />
+            ))}
+            {r?.rejeitadas.map((n) => (
+              <ItemParaFazer
+                key={`rejeitada-${n.id}`}
+                icone={XCircle}
+                titulo={`Nota recusada: ${n.empresa?.nome ?? ""}`}
+                detalhe={n.rejeicao?.erros[0]?.descricao ?? n.rejeicao?.mensagem ?? "A Receita recusou a nota."}
+                acao={{ rotulo: "Ver a nota", href: `/notas/${n.empresa?.id}/${n.id}` }}
+              />
+            ))}
+            {atencao.length === 0 && notasComProblema === 0 ? (
               <TudoEmDia texto="Todas as empresas estão prontas e com certificado válido." />
             ) : (
               atencao.map((e) => (
@@ -136,6 +177,8 @@ function PainelEscritorio() {
               ))
             )}
           </ParaFazerAgora>
+
+          {r && <UltimasNotas notas={r.recentes} mostrarEmpresa />}
         </>
       )}
     </div>
@@ -146,6 +189,7 @@ function PainelEscritorio() {
 
 function PainelCliente() {
   const { usuario, conta } = useAuth();
+  const { can } = usePermissao();
   const { empresaAtual: e } = useEmpresaAtual();
   const contaId = conta?.externalId ?? "";
 
@@ -158,6 +202,19 @@ function PainelCliente() {
   const atividades = useQuery({
     queryKey: queryKeys.empresas.atividades(contaId, e?.id ?? 0),
     queryFn: () => empresaService.listarAtividades(contaId, e?.id ?? 0),
+    enabled: contaId !== "" && e !== null,
+  });
+
+  const resumo = useQuery({
+    queryKey: queryKeys.notas.resumoEmpresa(contaId, e?.id ?? 0),
+    queryFn: () => notaService.resumoEmpresa(contaId, e?.id ?? 0),
+    enabled: contaId !== "" && e !== null,
+  });
+
+  const filtrosUltimas = { empresaId: e?.id, perPage: 5 };
+  const ultimas = useQuery({
+    queryKey: queryKeys.notas.lista(contaId, filtrosUltimas),
+    queryFn: () => notaService.listar(contaId, filtrosUltimas),
     enabled: contaId !== "" && e !== null,
   });
 
@@ -208,12 +265,19 @@ function PainelCliente() {
       </div>
 
       <AcoesRapidas>
-        <AcaoRapida icone={FilePlus2} rotulo="Emitir nota fiscal" destaque desabilitada etiqueta="Em breve" />
+        {can("notas.emitir") && (e.podeEmitir ? (
+          <AcaoRapida href="/notas/emitir" icone={FilePlus2} rotulo="Emitir nota fiscal" destaque />
+        ) : (
+          <AcaoRapida icone={FilePlus2} rotulo="Emitir nota fiscal" destaque desabilitada etiqueta="Configuração pendente" />
+        ))}
+        <AcaoRapida href="/notas" icone={FileText} rotulo="Notas fiscais" />
         <AcaoRapida href={`${urlEmpresa}?aba=textos`} icone={FileText} rotulo="Textos das notas" />
         <AcaoRapida href={`${urlEmpresa}?aba=certificado`} icone={KeyRound} rotulo="Certificado digital" />
         <AcaoRapida href={`${urlEmpresa}?aba=dados`} icone={Building2} rotulo="Dados da empresa" />
-        <AcaoRapida href="/seguranca" icone={ShieldCheck} rotulo="Segurança" />
       </AcoesRapidas>
+
+      {resumo.isError && <EstadoErro erro={resumo.error} onTentarNovamente={() => void resumo.refetch()} />}
+      {resumo.data && <ResumoDoMes resumo={resumo.data} podeEmitir={e.podeEmitir && can("notas.emitir")} />}
 
       <ParaFazerAgora resumo={plural(e.pendencias.length + (certificadoVencendo ? 1 : 0) + (cobrarDuasEtapas ? 1 : 0), "item", "itens")}>
         {e.pendencias.map((p) => (
@@ -243,6 +307,8 @@ function PainelCliente() {
         )}
         {e.pendencias.length === 0 && !certificadoVencendo && !cobrarDuasEtapas && <TudoEmDia texto="Nada pendente. A empresa está pronta para emitir." />}
       </ParaFazerAgora>
+
+      {ultimas.data && <UltimasNotas notas={ultimas.data.payload} empresaId={e.id} />}
 
       <section aria-labelledby="titulo-empresa-numeros">
         <h2 id="titulo-empresa-numeros" className="rotulo-secao mb-3 px-1">
@@ -284,25 +350,11 @@ function PainelCliente() {
             )}
           </Indicador>
           <Indicador rotulo="Receita dos últimos 12 meses">
-            <Valor decimal={e.receitaInicial12m} className="text-[28px]" />
-            <p className="mt-2 text-[13px] text-muted-foreground">Informada pelo escritório. Soma as notas a partir da emissão.</p>
+            <Valor decimal={resumo.data?.receita12Meses ?? e.receitaInicial12m} className="text-[28px]" />
+            <p className="mt-2 text-[13px] text-muted-foreground">Base da alíquota do Simples: notas autorizadas e a receita anterior informada pelo escritório.</p>
           </Indicador>
         </div>
       </section>
-
-      <Folha className="border-dashed shadow-none">
-        <div className="flex items-start gap-4">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-secondary-foreground">
-            <FileText className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <div>
-            <h2 className="font-titulo text-[18px] font-bold tracking-tight">Notas fiscais</h2>
-            <p className="mt-1 text-[14px] text-muted-foreground">
-              Nenhuma nota emitida ainda. A emissão chega em breve: tomador, valor e descrição, e a nota sai em segundos com PDF e XML.
-            </p>
-          </div>
-        </div>
-      </Folha>
     </div>
   );
 }

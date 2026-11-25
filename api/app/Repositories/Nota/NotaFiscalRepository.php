@@ -137,10 +137,11 @@ class NotaFiscalRepository implements NotaFiscalRepositoryInterface
 
     public function receitaAutorizada(Empresa $empresa, CarbonImmutable $de, CarbonImmutable $ate): string
     {
-        // Soma no banco e volta como texto: decimal exato, sem passar por float.
+        // Só a nota vigente: a substituída foi trocada pela nova (também autorizada) e
+        // contar as duas somaria o mesmo serviço duas vezes. Soma no banco, como texto.
         return (string) NotaFiscal::query()->withoutGlobalScopes()
             ->where('empresa_id', $empresa->id)
-            ->whereIn('status', [StatusNotaEnum::AUTORIZADA->value, StatusNotaEnum::SUBSTITUIDA->value])
+            ->where('status', StatusNotaEnum::AUTORIZADA->value)
             ->whereBetween('competencia', [$de->toDateString(), $ate->toDateString()])
             ->selectRaw('COALESCE(SUM(valor_servico), 0)::numeric(14,2)::text AS soma')
             ->value('soma');
@@ -158,6 +159,43 @@ class NotaFiscalRepository implements NotaFiscalRepositoryInterface
                 ->selectRaw('DISTINCT ON (tomador_id) *')->orderBy('tomador_id')->orderByDesc('id'),
             'notas_fiscais',
         )->get()->keyBy('tomador_id');
+    }
+
+    public function totaisPorMes(Builder $idsEmpresas, CarbonImmutable $de, CarbonImmutable $ate): array
+    {
+        $linhas = NotaFiscal::query()->withoutGlobalScopes()
+            ->whereIn('empresa_id', $idsEmpresas)
+            ->where('status', StatusNotaEnum::AUTORIZADA->value)
+            ->whereBetween('competencia', [$de->toDateString(), $ate->toDateString()])
+            ->selectRaw("to_char(competencia, 'YYYY-MM') AS mes, SUM(valor_servico)::numeric(14,2)::text AS faturamento, COUNT(*) AS notas")
+            ->groupBy('mes')
+            ->get();
+
+        $totais = [];
+        foreach ($linhas as $l) {
+            $totais[(string) $l->getAttribute('mes')] = ['faturamento' => (string) $l->getAttribute('faturamento'), 'notas' => (int) $l->getAttribute('notas')];
+        }
+
+        return $totais;
+    }
+
+    public function recentes(Builder $idsEmpresas, int $limite): Collection
+    {
+        return NotaFiscal::query()->withoutGlobalScopes()->whereIn('empresa_id', $idsEmpresas)
+            ->with('empresa:id,razao_social,nome_fantasia,cnpj')
+            ->orderByDesc('id')->limit($limite)->get();
+    }
+
+    public function pedindoAtencao(Builder $idsEmpresas, CarbonImmutable $desde, int $limite): array
+    {
+        $base = fn () => NotaFiscal::query()->withoutGlobalScopes()->whereIn('empresa_id', $idsEmpresas)->with('empresa:id,razao_social,nome_fantasia,cnpj');
+
+        return [
+            'rejeitadas' => $base()->where('status', StatusNotaEnum::REJEITADA->value)->where('updated_at', '>=', $desde)->orderByDesc('updated_at')->limit($limite)->get(),
+            'incertas' => $base()->where('status', StatusNotaEnum::INCERTA->value)->count(),
+            // Esgotou as consultas sem resposta: só uma pessoa resolve (escritório).
+            'incertasSemResposta' => $base()->where('status', StatusNotaEnum::INCERTA->value)->whereNull('proxima_consulta_em')->limit($limite)->get(),
+        ];
     }
 
     public function primeiraCompetenciaAutorizada(Empresa $empresa): ?CarbonImmutable

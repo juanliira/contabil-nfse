@@ -11,7 +11,9 @@ export function Valor({ decimal, className }: { decimal: string; className?: str
   const texto = `${negativo ? "-" : ""}R$ ${reais},${centavos.padEnd(2, "0").slice(0, 2)}`;
 
   return (
-    <span className={cn("num inline-flex items-start font-titulo font-bold leading-none tracking-[-0.02em]", className)} aria-label={texto}>
+    <span className={cn("num inline-flex items-start font-titulo font-bold leading-none tracking-[-0.02em]", className)}>
+      {/* Leitor de tela ouve o valor inteiro; as partes visuais ficam escondidas dele. */}
+      <span className="sr-only">{texto}</span>
       <span aria-hidden="true" className="mr-1 mt-[0.18em] text-[0.42em] font-semibold text-muted-foreground">
         R$
       </span>

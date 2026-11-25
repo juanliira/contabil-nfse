@@ -63,6 +63,13 @@ test("cliente emite a nota em três campos, vê autorizada e baixa o PDF", async
 
   await page.getByRole("link", { name: "Notas fiscais" }).first().click();
   await expect(page.getByRole("list", { name: "Notas fiscais" })).toContainText("CLIENTE E2E EXEMPLO S.A.");
+
+  // Painel (D14): o mês passa a ter faturamento, DAS estimado por tributo e a nota nas últimas.
+  await page.getByRole("link", { name: "Painel" }).first().click();
+  await expect(page.getByText("Faturamento dos últimos 6 meses")).toBeVisible();
+  await expect(page.getByRole("list", { name: "DAS estimado por tributo" })).toContainText("ISS");
+  await expect(page.getByRole("region", { name: "Últimas notas" })).toContainText("CLIENTE E2E EXEMPLO S.A.");
+  await expect(page.getByRole("link", { name: /Emitir nota fiscal/ })).toBeVisible();
 });
 
 test("formulário aponta o erro no campo antes de enviar", async ({ page }) => {

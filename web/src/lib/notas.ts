@@ -25,3 +25,23 @@ export function competenciaCurta(data: string): string {
 export function novaReferencia(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `ref-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
+
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const MESES_EXTENSO = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+/** "2026-11" → "nov". */
+export function mesAbreviado(competencia: string): string {
+  return MESES[Number(competencia.slice(5, 7)) - 1] ?? competencia;
+}
+
+/** "2026-11" → "novembro". */
+export function mesPorExtenso(competencia: string): string {
+  return MESES_EXTENSO[Number(competencia.slice(5, 7)) - 1] ?? competencia;
+}
+
+/** Variação percentual entre dois decimais em string; null quando a base é zero. */
+export function variacao(atual: string, anterior: string): number | null {
+  const base = Number(anterior);
+  if (base === 0) return null;
+  return ((Number(atual) - base) / base) * 100;
+}

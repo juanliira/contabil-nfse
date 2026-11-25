@@ -66,6 +66,17 @@ class ReceitaBrutaTest extends TestCase
     }
 
     #[Test]
+    public function nota_substituida_ou_cancelada_nao_conta_duas_vezes(): void
+    {
+        $this->empresa->update(['receita_inicial_12m' => '0.00']);
+        $this->nota('2026-10-10', '1000.00', 'substituida');
+        $this->nota('2026-10-10', '1100.00');
+        $this->nota('2026-10-12', '500.00', 'cancelada');
+
+        $this->assertSame('1100.00', $this->rbt12('2026-11-15'));
+    }
+
+    #[Test]
     public function depois_de_doze_meses_so_as_notas_contam(): void
     {
         $this->nota('2025-01-10', '1000.00');

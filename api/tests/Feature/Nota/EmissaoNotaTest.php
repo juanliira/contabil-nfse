@@ -394,6 +394,56 @@ class EmissaoNotaTest extends TestCase
     }
 
     #[Test]
+    public function resumo_da_empresa_sem_nota_nao_inventa_numero(): void
+    {
+        $this->actingAs($this->cliente)->getJson($this->urlEmpresa($this->empresa, '/notas/resumo'))
+            ->assertOk()
+            ->assertJsonPath('payload.mes.faturamento', '0.00')
+            ->assertJsonPath('payload.das', null)
+            ->assertJsonCount(6, 'payload.historico');
+    }
+
+    #[Test]
+    public function resumo_da_empresa_soma_so_as_vigentes_e_estima_o_das(): void
+    {
+        $this->empresa->update(['receita_inicial_12m' => '0.00']);
+        $this->emitir($this->cliente, ['valor' => '1000.00'])->assertCreated();
+        $this->emitir($this->cliente, ['valor' => '500.00'])->assertCreated();
+        $this->emissor->cenario = SituacaoEmissaoEnum::REJEITADA;
+        $this->emitir($this->cliente, ['valor' => '9999.00'])->assertCreated();
+        $mes = now()->format('Y-m');
+
+        $this->getJson($this->urlEmpresa($this->empresa, "/notas/resumo?mes={$mes}"))
+            ->assertOk()
+            ->assertJsonPath('payload.competencia', $mes)
+            ->assertJsonPath('payload.mes.faturamento', '1500.00')
+            ->assertJsonPath('payload.mes.notas', 2)
+            // Anexo III, sem receita anterior: 6% de 1.500 = 90, dividido pela repartição oficial.
+            ->assertJsonPath('payload.das.impostoEstimado', '90.00')
+            ->assertJsonPath('payload.das.partilha.iss', '30.15')
+            ->assertJsonPath('payload.historico.5.competencia', $mes);
+    }
+
+    #[Test]
+    public function resumo_da_carteira_mostra_o_que_pede_atencao_no_recorte(): void
+    {
+        $this->emitir($this->cliente)->assertCreated();
+        $this->emissor->cenario = SituacaoEmissaoEnum::REJEITADA;
+        $this->emitir($this->cliente)->assertCreated();
+        $url = "/api/conta/{$this->dono->conta->external_id}/notas/resumo";
+
+        $this->actingAs($this->dono)->getJson($url)
+            ->assertOk()
+            ->assertJsonPath('payload.mes.notas', 1)
+            ->assertJsonCount(1, 'payload.rejeitadas')
+            ->assertJsonPath('payload.rejeitadas.0.empresa.id', $this->empresa->id)
+            ->assertJsonCount(2, 'payload.recentes');
+
+        $outroCliente = $this->criarUsuario(PapelEnum::CLIENTE, $this->dono->conta);
+        $this->actingAs($outroCliente)->getJson($url)->assertOk()->assertJsonPath('payload.mes.notas', 0)->assertJsonCount(0, 'payload.recentes');
+    }
+
+    #[Test]
     public function xml_baixa_autenticado_e_sem_cache(): void
     {
         $this->emitir($this->cliente)->assertCreated();

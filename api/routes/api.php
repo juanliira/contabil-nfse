@@ -11,6 +11,7 @@ use App\Http\Controllers\Empresa\EmpresaController;
 use App\Http\Controllers\Empresa\TextoDescricaoController;
 use App\Http\Controllers\Midia\MidiaController;
 use App\Http\Controllers\Nota\NotaFiscalController;
+use App\Http\Controllers\Nota\ResumoNotasController;
 use App\Http\Controllers\Usuario\UsuarioController;
 use Illuminate\Support\Facades\Route;
 
@@ -111,6 +112,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             // T4: notas de todas as empresas que a pessoa vê (o recorte é do service).
             Route::get('/notas', [NotaFiscalController::class, 'indexConta'])
                 ->middleware('permissao:'.P::NOTAS_VER->value);
+            // Painel (M8): números das notas da carteira que a pessoa vê.
+            Route::get('/notas/resumo', [ResumoNotasController::class, 'daCarteira'])
+                ->middleware('permissao:'.P::NOTAS_VER->value);
 
             Route::prefix('/empresas/{empresaId}')->whereNumber('empresaId')->group(function () {
                 Route::get('/', [EmpresaController::class, 'show'])
@@ -157,6 +161,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
                     ->middleware('permissao:'.P::NOTAS_VER->value);
                 Route::post('/notas', [NotaFiscalController::class, 'store'])
                     ->middleware(['permissao:'.P::NOTAS_EMITIR->value, 'throttle:30,1']);
+                Route::get('/notas/resumo', [ResumoNotasController::class, 'daEmpresa'])
+                    ->middleware('permissao:'.P::NOTAS_VER->value);
                 Route::get('/notas/zip', [NotaFiscalController::class, 'zip'])
                     ->middleware(['permissao:'.P::NOTAS_VER->value, 'throttle:6,1']);
                 Route::get('/notas/estimativa', [NotaFiscalController::class, 'estimativa'])

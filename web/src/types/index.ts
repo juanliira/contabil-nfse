@@ -321,3 +321,28 @@ export interface EstimativaImposto {
   cppForaDoDas: boolean;
   acimaDoLimite: boolean;
 }
+
+export interface TotalMes {
+  faturamento: string;
+  notas: number;
+}
+
+export interface ResumoEmpresa {
+  /** "AAAA-MM". */
+  competencia: string;
+  mes: TotalMes;
+  mesAnterior: TotalMes;
+  historico: (TotalMes & { competencia: string })[];
+  /** null quando não há nota autorizada no mês (nada a estimar). */
+  das: EstimativaImposto | null;
+  receita12Meses: string;
+}
+
+export interface ResumoCarteira {
+  competencia: string;
+  mes: TotalMes;
+  incertas: number;
+  rejeitadas: NotaFiscal[];
+  incertasSemResposta: NotaFiscal[];
+  recentes: NotaFiscal[];
+}
