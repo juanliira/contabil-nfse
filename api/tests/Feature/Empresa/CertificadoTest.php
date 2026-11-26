@@ -242,7 +242,7 @@ class CertificadoTest extends TestCase
     }
 
     #[Test]
-    public function cliente_de_outra_empresa_nao_ve_nem_revela(): void
+    public function cliente_de_outra_empresa_nao_acessa_o_certificado(): void
     {
         Sanctum::actingAs($this->dono);
         $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA))->assertCreated();
@@ -252,21 +252,33 @@ class CertificadoTest extends TestCase
         $this->reautenticado();
 
         $this->getJson($this->urlEmpresa($this->empresa, '/certificado'))->assertNotFound();
-        $this->postJson($this->urlEmpresa($this->empresa, '/certificado/revelar-senha'))->assertForbidden();
-        $this->get($this->urlEmpresa($this->empresa, '/certificado/arquivo'), ['Accept' => 'application/json'])->assertForbidden();
+        $this->postJson($this->urlEmpresa($this->empresa, '/certificado/revelar-senha'))->assertNotFound();
+        $this->get($this->urlEmpresa($this->empresa, '/certificado/arquivo'), ['Accept' => 'application/json'])->assertNotFound();
     }
 
     #[Test]
-    public function cliente_vinculado_ve_os_metadados_mas_nao_exporta_o_a1(): void
+    public function cliente_vinculado_acessa_a_senha_e_o_arquivo_so_apos_reautenticar(): void
     {
         Sanctum::actingAs($this->dono);
-        $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA))->assertCreated();
+        $pfx = $this->gerarPfx(self::CNPJ, self::SENHA);
+        $this->enviar($pfx)->assertCreated();
 
         Sanctum::actingAs($this->cliente);
+        $this->getJson($this->urlEmpresa($this->empresa, '/certificado'))->assertOk()->assertJsonMissingPath('payload.senha');
+        $senha = $this->urlEmpresa($this->empresa, '/certificado/revelar-senha');
+        $arquivo = $this->urlEmpresa($this->empresa, '/certificado/arquivo');
+        $this->postJson($senha)->assertForbidden()->assertJsonPath('erro.codigo', 'REAUTENTICACAO_NECESSARIA');
+        $this->getJson($arquivo)->assertForbidden()->assertJsonPath('erro.codigo', 'REAUTENTICACAO_NECESSARIA');
+
         $this->reautenticado();
-        $this->getJson($this->urlEmpresa($this->empresa, '/certificado'))->assertOk();
-        $this->postJson($this->urlEmpresa($this->empresa, '/certificado/revelar-senha'))->assertForbidden();
-        $this->getJson($this->urlEmpresa($this->empresa, '/certificado/arquivo'))->assertForbidden();
+        $this->postJson($senha)->assertOk()->assertJsonPath('payload.senha', self::SENHA);
+        $resposta = $this->get($arquivo)->assertOk()
+            ->assertHeader('Content-Type', 'application/x-pkcs12')
+            ->assertHeader('Cache-Control', 'no-store, private');
+
+        $this->assertSame($pfx, $resposta->getContent());
+        $this->assertDatabaseHas('audits', ['event' => 'certificado_senha_revelada', 'user_id' => $this->cliente->id]);
+        $this->assertDatabaseHas('audits', ['event' => 'certificado_baixado', 'user_id' => $this->cliente->id]);
     }
 
     #[Test]

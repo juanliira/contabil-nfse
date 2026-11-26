@@ -106,6 +106,8 @@ enum PermissoesEnum: string
             ],
             PapelEnum::CLIENTE => [
                 self::EMPRESAS_VER->value,
+                self::CERTIFICADO_REVELAR->value,
+                self::CERTIFICADO_BAIXAR->value,
                 self::TEXTOS_GERENCIAR->value,
                 self::NOTAS_VER->value,
                 self::NOTAS_EMITIR->value,
