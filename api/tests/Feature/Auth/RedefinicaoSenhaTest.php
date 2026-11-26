@@ -7,6 +7,7 @@ namespace Tests\Feature\Auth;
 use App\Enums\Permissao\PapelEnum;
 use App\Mail\RedefinirSenhaMail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -72,5 +73,54 @@ class RedefinicaoSenhaTest extends TestCase
             'novaSenha' => 'outra12345',
             'novaSenha_confirmation' => 'outra12345',
         ])->assertStatus(422)->assertJsonPath('erro.codigo', 'TOKEN_REDEFINICAO_SENHA_INVALIDO');
+    }
+
+    /** Pede o link por e-mail e devolve os tokens enviados, na ordem. */
+    private function pedirLink(string $email): string
+    {
+        $this->postJson('/api/auth/solicitar-redefinicao-senha', ['email' => $email])->assertOk();
+        $tokens = [];
+        Mail::assertQueued(RedefinirSenhaMail::class, function (RedefinirSenhaMail $m) use (&$tokens) {
+            $tokens[] = $m->token;
+
+            return true;
+        });
+
+        return end($tokens);
+    }
+
+    private function redefinir(string $token, string $senha)
+    {
+        return $this->postJson('/api/auth/redefinir-senha', ['token' => $token, 'novaSenha' => $senha, 'novaSenha_confirmation' => $senha]);
+    }
+
+    #[Test]
+    public function segundo_uso_do_link_e_recusado_mesmo_sem_o_cache(): void
+    {
+        Mail::fake();
+        $this->criarUsuario(PapelEnum::CLIENTE, atributos: ['email' => 'c@x.com']);
+        $token = $this->pedirLink('c@x.com');
+        $this->redefinir($token, 'novaSenha123')->assertOk();
+
+        // Perder a lista de bloqueio do cache (Redis reiniciado) não reabre o link: o consumo está no banco.
+        Cache::flush();
+
+        $this->redefinir($token, 'outra12345')->assertStatus(422)->assertJsonPath('erro.codigo', 'TOKEN_REDEFINICAO_SENHA_INVALIDO');
+    }
+
+    #[Test]
+    public function trocar_a_senha_invalida_os_links_pedidos_antes(): void
+    {
+        Mail::fake();
+        $usuario = $this->criarUsuario(PapelEnum::CLIENTE, atributos: ['email' => 'v@x.com']);
+        $antigo = $this->pedirLink('v@x.com');
+        $novo = $this->pedirLink('v@x.com');
+
+        $this->redefinir($novo, 'novaSenha123')->assertOk();
+        $this->assertSame(1, $usuario->fresh()->versao_senha);
+
+        // Pedido antes da troca e ainda dentro da validade: recusado pela versão.
+        $this->redefinir($antigo, 'outra12345')->assertStatus(422)->assertJsonPath('erro.codigo', 'TOKEN_REDEFINICAO_SENHA_INVALIDO');
+        $this->assertTrue(Hash::check('novaSenha123', $usuario->fresh()->password));
     }
 }

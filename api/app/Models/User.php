@@ -49,6 +49,7 @@ class User extends Authenticatable implements Auditable
 
     protected $hidden = [
         'password',
+        'versao_senha',
         'remember_token',
         'totp_segredo',
         'totp_ultimo_passo',

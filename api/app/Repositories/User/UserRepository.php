@@ -36,6 +36,12 @@ class UserRepository implements UserRepositoryInterface
             ?? throw new UsuarioNaoEncontradoException;
     }
 
+    /** Trava a linha até o fim da transação: quem chega depois espera e vê o estado novo. */
+    public function travarParaAtualizar(int $id): ?User
+    {
+        return User::query()->withoutGlobalScope('conta')->lockForUpdate()->find($id);
+    }
+
     public function emailEmUso(string $email): bool
     {
         return User::query()
@@ -73,6 +79,9 @@ class UserRepository implements UserRepositoryInterface
     public function atualizarSenha(User $usuario, #[\SensitiveParameter] string $novaSenha): void
     {
         $usuario->forceFill(['password' => $novaSenha])->save();
+        // Versão monotônica: invalida no banco todo link de redefinição emitido antes desta troca.
+        User::query()->withoutGlobalScope('conta')->whereKey($usuario->id)->increment('versao_senha');
+        $usuario->refresh();
     }
 
     public function encerrarSessoes(User $usuario): void

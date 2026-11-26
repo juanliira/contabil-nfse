@@ -47,8 +47,13 @@ class CertificadoTest extends TestCase
         $this->empresa = $this->criarEmpresa($this->dono, ['cnpj' => self::CNPJ], cliente: $this->cliente);
     }
 
-    private function enviar(string $pfx, string $senha = self::SENHA)
+    private function enviar(string $pfx, string $senha = self::SENHA, bool $confirmado = true)
     {
+        // Enviar e trocar o A1 pedem confirmação recente (§4.1); entrar há pouco conta.
+        if ($confirmado) {
+            $this->withSession(['reautenticado_em' => now()->getTimestamp()]);
+        }
+
         return $this->post($this->urlEmpresa($this->empresa, '/certificado'), [
             'arquivo' => $this->arquivoPfx($pfx),
             'senha' => $senha,
@@ -81,6 +86,23 @@ class CertificadoTest extends TestCase
             ->assertOk()
             ->assertJsonPath('payload.certificado.cnpjTitular', self::CNPJ)
             ->assertJsonMissingPath('payload.certificado.senha');
+    }
+
+    #[Test]
+    public function trocar_o_certificado_sem_confirmacao_recente_e_recusado_e_o_atual_continua(): void
+    {
+        Sanctum::actingAs($this->dono);
+        $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA))->assertCreated();
+        $atual = Certificado::query()->withoutGlobalScopes()->where('empresa_id', $this->empresa->id)->sole();
+
+        // Confirmação de uma hora atrás já venceu: a sessão aberta não basta para trocar o A1.
+        $this->withSession(['reautenticado_em' => now()->subHour()->getTimestamp()]);
+        $this->enviar($this->gerarPfx(self::CNPJ, self::SENHA), confirmado: false)
+            ->assertForbidden()
+            ->assertJsonPath('erro.codigo', 'REAUTENTICACAO_NECESSARIA');
+
+        $this->assertSame(1, Certificado::query()->withoutGlobalScopes()->where('empresa_id', $this->empresa->id)->count());
+        $this->assertTrue($atual->fresh()->ativo);
     }
 
     #[Test]

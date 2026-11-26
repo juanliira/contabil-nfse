@@ -34,6 +34,9 @@ interface UserRepositoryInterface
      */
     public function buscarPorIdGlobal(int $id): User;
 
+    /** Usuário com a linha travada (`FOR UPDATE`); chamar dentro de transação. */
+    public function travarParaAtualizar(int $id): ?User;
+
     public function emailEmUso(string $email): bool;
 
     /**

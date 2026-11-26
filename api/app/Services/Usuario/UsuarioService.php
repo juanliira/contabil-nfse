@@ -13,7 +13,6 @@ use App\Enums\Usuario\TipoUsuarioEnum;
 use App\Exceptions\Usuario\ConviteInvalidoException;
 use App\Exceptions\Usuario\EmailEmUsoException;
 use App\Exceptions\Usuario\OperacaoUsuarioNaoPermitidaException;
-use App\Exceptions\Usuario\UsuarioNaoEncontradoException;
 use App\Models\Conta;
 use App\Models\User;
 use App\Repositories\User\Contracts\UserRepositoryInterface;
@@ -21,6 +20,7 @@ use App\Services\Auth\Contracts\JwtServiceInterface;
 use App\Services\Permissao\Contracts\PapelServiceInterface;
 use App\Services\Usuario\Contracts\UsuarioServiceInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 readonly class UsuarioService implements UsuarioServiceInterface
 {
@@ -86,28 +86,29 @@ readonly class UsuarioService implements UsuarioServiceInterface
 
     public function aceitarConvite(int $usuarioId, int $contaId, #[\SensitiveParameter] string $senha, ?string $nome): User
     {
-        try {
-            $usuario = $this->userRepository->buscarPorIdGlobal($usuarioId);
-        } catch (UsuarioNaoEncontradoException) {
-            throw new ConviteInvalidoException;
-        }
+        // Transição convidado → ativo com a linha travada: com dois links válidos ao mesmo tempo,
+        // o segundo pedido espera o primeiro e encontra o usuário já ativo. Fica na transação de
+        // quem chama (AceitarConviteUseCase), junto com a senha e o aceite legal.
+        return DB::transaction(function () use ($usuarioId, $contaId, $senha, $nome): User {
+            $usuario = $this->userRepository->travarParaAtualizar($usuarioId);
 
-        if ($usuario->conta_id !== $contaId || $usuario->status !== StatusUsuarioEnum::CONVIDADO) {
-            throw new ConviteInvalidoException;
-        }
+            if ($usuario === null || $usuario->conta_id !== $contaId || $usuario->status !== StatusUsuarioEnum::CONVIDADO) {
+                throw new ConviteInvalidoException;
+            }
 
-        $dados = ['status' => StatusUsuarioEnum::ATIVO];
+            $dados = ['status' => StatusUsuarioEnum::ATIVO];
 
-        if ($nome !== null && $nome !== '') {
-            $dados['name'] = $nome;
-        }
+            if ($nome !== null && $nome !== '') {
+                $dados['name'] = $nome;
+            }
 
-        $usuario = $this->userRepository->atualizar($usuario, $dados);
-        $this->userRepository->atualizarSenha($usuario, $senha);
-        // O link chegou no e-mail dele: aceitar o convite comprova o e-mail.
-        $this->userRepository->confirmarVerificacaoEmail($usuario);
+            $usuario = $this->userRepository->atualizar($usuario, $dados);
+            $this->userRepository->atualizarSenha($usuario, $senha);
+            // O link chegou no e-mail dele: aceitar o convite comprova o e-mail.
+            $this->userRepository->confirmarVerificacaoEmail($usuario);
 
-        return $usuario->refresh();
+            return $usuario->refresh();
+        });
     }
 
     public function listar(Conta $conta, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator

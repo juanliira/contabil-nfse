@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Comandos;
 
 use App\Enums\Permissao\PapelEnum;
+use App\Integrations\Nfse\EmissorNfseInterface;
 use App\Models\Certificado;
 use App\Models\Documento;
 use App\Models\Empresa;
@@ -123,6 +124,21 @@ class PrepararE2eTest extends TestCase
         Storage::disk('s3')->assertMissing("g-{$daSuite->id}.pdf");
         $this->assertSame(1, Guia::query()->withoutGlobalScopes()->where('empresa_id', $real->id)->count());
         Storage::disk('s3')->assertExists("d-{$real->id}.pdf");
+    }
+
+    #[Test]
+    public function recusa_rodar_com_o_emissor_real_e_nao_apaga_nada(): void
+    {
+        $this->app['env'] = 'local';
+        $dono = $this->criarUsuario(PapelEnum::DONO);
+        $dono->conta->forceFill(['demo' => true])->save();
+        // Empresa "E2E": a limpeza normal a apagaria.
+        $daSuite = $this->criarEmpresa($dono, ['razao_social' => 'E2E RECUSA LTDA']);
+        $this->app->instance(EmissorNfseInterface::class, \Mockery::mock(EmissorNfseInterface::class));
+
+        $this->artisan('e2e:preparar')->expectsOutputToContain('emissor de NFS-e não é o simulado')->assertFailed();
+
+        $this->assertModelExists($daSuite);
     }
 
     #[Test]

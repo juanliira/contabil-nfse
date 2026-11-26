@@ -8,7 +8,6 @@ use App\Enums\Auth\TipoTokenJwtEnum;
 use App\Exceptions\Auth\TokenJwtExpiradoException;
 use App\Exceptions\Auth\TokenJwtInvalidoException;
 use App\Exceptions\Auth\TokenRedefinicaoSenhaInvalidoException;
-use App\Exceptions\Usuario\UsuarioNaoEncontradoException;
 use App\Mail\RedefinirSenhaMail;
 use App\Repositories\User\Contracts\UserRepositoryInterface;
 use App\Services\Auth\Contracts\JwtServiceInterface;
@@ -39,6 +38,7 @@ readonly class RedefinicaoSenhaService implements RedefinicaoSenhaServiceInterfa
                 'sub' => $usuario->id,
                 'email' => $usuario->email,
                 'tipo' => TipoTokenJwtEnum::REDEFINICAO_SENHA->value,
+                'versao_senha' => $usuario->versao_senha,
             ],
             expiracaoHoras: (int) ceil($expiracaoMinutos / 60),
         );
@@ -61,17 +61,24 @@ readonly class RedefinicaoSenhaService implements RedefinicaoSenhaServiceInterfa
             throw new TokenRedefinicaoSenhaInvalidoException;
         }
 
-        try {
-            $usuario = $this->userRepository->buscarPorIdGlobal((int) $claims['sub']);
-        } catch (UsuarioNaoEncontradoException) {
-            throw new TokenRedefinicaoSenhaInvalidoException;
-        }
+        // Consumo e troca na mesma transação, com a linha travada: de dois pedidos com o mesmo
+        // link, o segundo espera o primeiro e encontra a versão já incrementada. O consumo
+        // fica no banco (versao_senha), não depende do cache.
+        DB::transaction(function () use ($claims, $novaSenha): void {
+            $usuario = $this->userRepository->travarParaAtualizar((int) $claims['sub']);
 
-        $this->userRepository->atualizarSenha($usuario, $novaSenha);
-        // Troca de senha derruba tokens de API e sessões abertas em outros aparelhos: se a
-        // senha antiga vazou, quem entrou com ela sai na hora.
-        $usuario->tokens()->delete();
-        DB::table(config('session.table', 'sessions'))->where('user_id', $usuario->id)->delete();
+            if ($usuario === null || !isset($claims['versao_senha']) || (int) $claims['versao_senha'] !== $usuario->versao_senha) {
+                throw new TokenRedefinicaoSenhaInvalidoException;
+            }
+
+            $this->userRepository->atualizarSenha($usuario, $novaSenha);
+            // Troca de senha derruba tokens de API e sessões abertas em outros aparelhos: se a
+            // senha antiga vazou, quem entrou com ela sai na hora.
+            $usuario->tokens()->delete();
+            DB::table(config('session.table', 'sessions'))->where('user_id', $usuario->id)->delete();
+        });
+
+        // Defesa extra e barata: o link também sai da lista do cache. O que decide é a versão.
         $this->jwtService->invalidar($claims);
     }
 }

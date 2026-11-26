@@ -170,8 +170,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
                 // Certificado A1 (§8). Ver a senha e baixar: reautenticação recente + limite no service (RN12).
                 Route::get('/certificado', [CertificadoController::class, 'show'])
                     ->middleware('permissao:'.P::EMPRESAS_VER->value);
+                // Trocar o A1 também é ação sensível (§4.1): confirmação recente, como cancelar nota.
                 Route::post('/certificado', [CertificadoController::class, 'store'])
-                    ->middleware(['permissao:'.P::CERTIFICADO_GERENCIAR->value, 'throttle:10,1']);
+                    ->middleware(['permissao:'.P::CERTIFICADO_GERENCIAR->value, 'reautenticado', 'throttle:10,1']);
                 Route::post('/certificado/revelar-senha', [CertificadoController::class, 'revelarSenha'])
                     ->middleware(['permissao:'.P::CERTIFICADO_REVELAR->value, 'reautenticado:explicita']);
                 Route::get('/certificado/arquivo', [CertificadoController::class, 'baixar'])

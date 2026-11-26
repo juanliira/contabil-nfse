@@ -188,9 +188,11 @@ function EnviarCertificado({ contaId, empresaId, trocar, onEnviado }: EnviarProp
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState("");
+  const { executar, dialogo } = useReautenticacao();
 
   const enviar = useMutation({
-    mutationFn: () => certificadoService.enviar(contaId, empresaId, arquivo as File, senha),
+    // Trocar o A1 é ação sensível (§4.1): a API pede confirmação recente e a caixa repete o envio.
+    mutationFn: () => executar(() => certificadoService.enviar(contaId, empresaId, arquivo as File, senha)),
     onSuccess: async () => {
       // Limpa na hora: a senha digitada não fica no estado da tela.
       setSenha("");
@@ -199,11 +201,14 @@ function EnviarCertificado({ contaId, empresaId, trocar, onEnviado }: EnviarProp
       toast({ title: "Certificado salvo" });
       await onEnviado();
     },
-    onError: (e) => setErro(mensagemErroApi(e, "Não foi possível enviar o certificado.")),
+    onError: (e) => {
+      if (!(e instanceof Error && e.message === CANCELADA)) setErro(mensagemErroApi(e, "Não foi possível enviar o certificado."));
+    },
   });
 
   return (
     <Card>
+      {dialogo}
       <CardHeader>
         <CardTitle className="text-[16px]">{trocar ? "Trocar certificado" : "Enviar certificado"}</CardTitle>
         <CardDescription>O arquivo é conferido na hora (senha, CNPJ da empresa e validade) e guardado cifrado.</CardDescription>

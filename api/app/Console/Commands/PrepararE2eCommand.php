@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Integrations\Nfse\EmissorNfseFalso;
+use App\Integrations\Nfse\EmissorNfseInterface;
 use App\Models\Certificado;
 use App\Models\Documento;
 use App\Models\Empresa;
@@ -43,6 +45,14 @@ class PrepararE2eCommand extends Command
     {
         if (!app()->environment('local')) {
             $this->error('Disponível só em ambiente local.');
+
+            return self::FAILURE;
+        }
+
+        // A suíte emite e cancela notas: com o emissor real, isso iria para a Sefin.
+        // Vale o emissor efetivo do contêiner, não só o texto do .env.
+        if (!app(EmissorNfseInterface::class) instanceof EmissorNfseFalso) {
+            $this->error('Recusado: o emissor de NFS-e não é o simulado. Ponha NFSE_EMISSOR=falso no .env da API antes do e2e.');
 
             return self::FAILURE;
         }
