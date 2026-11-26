@@ -3,128 +3,136 @@
 @tailwind utilities;
 
 /*
- * Identidade "carimbo" (provisória até o produto ter nome). Cores em HSL (shadcn).
- * O mundo do produto é o documento fiscal: papel, tinta e o carimbo que autoriza.
+ * Identidade visual (D19): superfícies em carvão, bordas finíssimas, Inter e destaques
+ * em azul (ação, informação), laranja (pendência) e verde (autorizada, paga).
+ * Cores em HSL (shadcn). Escuro é o padrão; o claro tem os mesmos papéis.
  *
- * Papel   #F3F4F7  fundo frio, nunca creme
- * Folha   #FFFFFF  cartões
- * Tinta   #121A2F  texto e superfícies escuras
- * Ultramar #3226D9 a tinta do carimbo: ações, item ativo, carimbos (7,9:1 com branco)
- * Verde   #0B7A55  autorizada, pronta para emitir
- * Âmbar   #B4530A  pendência, vencendo
- *
- * Títulos: Schibsted Grotesk. Texto: Instrument Sans. Identificadores (CNPJ, códigos,
- * chave de acesso): IBM Plex Mono, como num documento fiscal.
+ * Escuro  fundo #111113 · cartão #161618 · texto #EDEDEF · borda branca a 8%
+ * Claro   fundo #FAFAFA · cartão #FFFFFF · texto #18181B · borda #E4E4E7
+ * Ação principal: branca no escuro, quase preta no claro. Azul #3B82F6 / #2563EB.
+ * Texto verde, laranja e vermelho sempre pelos tokens `*-texto` (contraste AA).
  */
 @layer base {
   :root {
-    --background: 228 20% 96%;
-    --shell: 228 20% 96%;
-    --foreground: 224 45% 13%;
+    --background: 0 0% 98%;
+    --shell: 240 5% 93%;
+    --foreground: 240 6% 10%;
 
     --card: 0 0% 100%;
-    --card-foreground: 224 45% 13%;
+    --card-foreground: 240 6% 10%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 224 45% 13%;
+    --popover-foreground: 240 6% 10%;
 
-    --primary: 244 70% 50%;
+    --primary: 240 6% 10%;
     --primary-foreground: 0 0% 100%;
 
-    /* Ultramar só para preenchimento de detalhe (barras, marcas). */
-    --destaque: 244 85% 62%;
-    --profundo: 224 45% 13%;
-    --grafico: 244 85% 62%;
+    /* Azul: item ativo, links, gráficos. */
+    --destaque: 221 83% 53%;
+    --destaque-texto: 224 76% 40%;
+    --profundo: 240 6% 10%;
+    --grafico: 221 83% 53%;
 
-    --secondary: 244 60% 96%;
-    --secondary-foreground: 244 70% 38%;
+    --secondary: 240 5% 96%;
+    --secondary-foreground: 240 6% 10%;
 
-    --muted: 228 20% 94%;
-    --muted-foreground: 225 14% 40%;
-    --muted-foreground-strong: 225 18% 28%;
+    --muted: 240 5% 96%;
+    --muted-foreground: 240 5% 37%;
+    --muted-foreground-strong: 240 5% 26%;
 
-    --accent: 228 22% 93%;
-    --accent-foreground: 224 45% 13%;
+    --accent: 240 5% 94%;
+    --accent-foreground: 240 6% 10%;
 
-    --destructive: 0 72% 46%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
+    --destructive-texto: 0 74% 36%;
 
-    --success: 160 70% 36%;
+    --success: 142 76% 36%;
     --success-foreground: 0 0% 100%;
-    --success-texto: 160 83% 22%;
+    --success-texto: 142 76% 23%;
 
-    --warning: 30 92% 44%;
-    --warning-foreground: 0 0% 100%;
-    --warning-texto: 26 90% 33%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 240 6% 10%;
+    --warning-texto: 26 90% 30%;
 
-    --border: 226 22% 89%;
-    --input: 226 20% 82%;
-    --ring: 244 70% 55%;
+    --border: 240 6% 90%;
+    --input: 240 5% 84%;
+    --ring: 221 83% 53%;
 
-    --radius: 0.75rem;
+    /* Hachura das barras e cartões (linhas diagonais finas). */
+    --hachura: 240 6% 10% / 0.07;
+    --hachura-suave: 240 6% 10% / 0.03;
+    --trilho: 240 6% 90%;
 
-    --sidebar-background: 228 20% 96%;
-    --sidebar-foreground: 225 14% 36%;
-    --sidebar-primary: 244 70% 50%;
+    --radius: 0.875rem;
+
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 5% 37%;
+    --sidebar-primary: 240 6% 10%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 0 0% 100%;
-    --sidebar-accent-foreground: 224 45% 13%;
-    --sidebar-border: 226 22% 89%;
-    --sidebar-ring: 244 70% 55%;
+    --sidebar-accent: 240 5% 93%;
+    --sidebar-accent-foreground: 240 6% 10%;
+    --sidebar-border: 240 6% 90%;
+    --sidebar-ring: 221 83% 53%;
   }
 
   .dark {
-    --background: 228 35% 7%;
-    --shell: 228 35% 7%;
-    --foreground: 226 30% 93%;
+    --background: 240 5% 7%;
+    --shell: 240 5% 4%;
+    --foreground: 240 6% 93%;
 
-    --card: 228 30% 11%;
-    --card-foreground: 226 30% 93%;
+    --card: 240 4% 9%;
+    --card-foreground: 240 6% 93%;
 
-    --popover: 228 30% 12%;
-    --popover-foreground: 226 30% 93%;
+    --popover: 240 6% 10%;
+    --popover-foreground: 240 6% 93%;
 
-    /* Mais claro no escuro, com texto escuro por cima. */
-    --primary: 244 100% 80%;
-    --primary-foreground: 228 35% 8%;
+    --primary: 0 0% 100%;
+    --primary-foreground: 240 5% 4%;
 
-    --destaque: 244 100% 78%;
-    --profundo: 226 30% 93%;
-    --grafico: 244 100% 78%;
+    --destaque: 217 91% 60%;
+    --destaque-texto: 214 100% 74%;
+    --profundo: 240 6% 93%;
+    --grafico: 217 91% 60%;
 
-    --secondary: 244 35% 18%;
-    --secondary-foreground: 244 100% 88%;
+    --secondary: 240 4% 13%;
+    --secondary-foreground: 240 6% 93%;
 
-    --muted: 228 28% 14%;
-    --muted-foreground: 226 15% 66%;
-    --muted-foreground-strong: 226 20% 78%;
+    --muted: 240 4% 12%;
+    --muted-foreground: 240 5% 65%;
+    --muted-foreground-strong: 240 5% 80%;
 
-    --accent: 228 28% 16%;
-    --accent-foreground: 226 30% 93%;
+    --accent: 240 4% 14%;
+    --accent-foreground: 240 6% 93%;
 
-    --destructive: 0 84% 66%;
-    --destructive-foreground: 228 35% 8%;
+    --destructive: 0 91% 71%;
+    --destructive-foreground: 240 5% 4%;
+    --destructive-texto: 0 94% 82%;
 
-    --success: 160 55% 45%;
-    --success-foreground: 228 35% 8%;
-    --success-texto: 160 60% 58%;
+    --success: 142 71% 45%;
+    --success-foreground: 240 5% 4%;
+    --success-texto: 142 69% 58%;
 
-    --warning: 32 90% 55%;
-    --warning-foreground: 228 35% 8%;
-    --warning-texto: 34 92% 64%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 240 5% 4%;
+    --warning-texto: 39 95% 67%;
 
-    --border: 228 25% 18%;
-    --input: 228 22% 26%;
-    --ring: 244 100% 80%;
+    --border: 240 3% 15%;
+    --input: 240 4% 21%;
+    --ring: 217 91% 60%;
 
-    --sidebar-background: 228 35% 7%;
-    --sidebar-foreground: 226 15% 66%;
-    --sidebar-primary: 244 100% 80%;
-    --sidebar-primary-foreground: 228 35% 8%;
-    --sidebar-accent: 228 30% 13%;
-    --sidebar-accent-foreground: 226 30% 93%;
-    --sidebar-border: 228 25% 16%;
-    --sidebar-ring: 244 100% 80%;
+    --hachura: 0 0% 100% / 0.07;
+    --hachura-suave: 0 0% 100% / 0.025;
+    --trilho: 240 4% 17%;
+
+    --sidebar-background: 240 5% 7%;
+    --sidebar-foreground: 240 5% 65%;
+    --sidebar-primary: 0 0% 100%;
+    --sidebar-primary-foreground: 240 5% 4%;
+    --sidebar-accent: 240 4% 13%;
+    --sidebar-accent-foreground: 240 6% 93%;
+    --sidebar-border: 240 3% 15%;
+    --sidebar-ring: 217 91% 60%;
   }
 }
 
@@ -138,8 +146,9 @@
   }
 
   body {
-    @apply bg-background font-sans text-foreground antialiased;
-    font-size: 15px;
+    @apply bg-shell font-sans text-foreground antialiased;
+    font-size: 14.5px;
+    font-feature-settings: "cv11", "ss01";
   }
 
   h1,
@@ -147,7 +156,7 @@
   h3,
   h4 {
     @apply font-titulo;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.015em;
   }
 
   :focus-visible {
@@ -160,17 +169,25 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Identificadores: CNPJ, códigos fiscais, chave de acesso. */
+  /* Identificadores: CNPJ, códigos fiscais, chave de acesso. Algarismos de mesma largura. */
   .ident {
-    @apply font-mono;
-    font-size: 0.92em;
+    font-variant-numeric: tabular-nums;
     letter-spacing: 0.01em;
   }
 
   /* Rótulo de seção (eyebrow): diz de que bloco se trata, não enfeita. */
   .rotulo-secao {
-    @apply font-mono text-[11px] font-medium uppercase text-muted-foreground;
-    letter-spacing: 0.08em;
+    @apply text-[11px] font-medium uppercase text-muted-foreground;
+    letter-spacing: 0.06em;
+  }
+
+  /* Hachura fina em diagonal: fundo das barras e de cartões de destaque. */
+  .hachura {
+    background-image: repeating-linear-gradient(135deg, hsl(var(--hachura)) 0 1px, transparent 1px 7px);
+  }
+
+  .hachura-suave {
+    background-image: repeating-linear-gradient(135deg, hsl(var(--hachura-suave)) 0 1px, transparent 1px 7px);
   }
 
   .rolagem-fina {

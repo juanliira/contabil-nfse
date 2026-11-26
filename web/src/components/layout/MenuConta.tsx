@@ -20,7 +20,7 @@ import { usePermissao } from "@/hooks/usePermissao";
 interface MenuContaProps {
   /** O botão que abre o menu (avatar no celular, cartão do usuário no menu lateral). */
   children: ReactNode;
-  lado?: "top" | "bottom";
+  lado?: "top" | "bottom" | "right";
   alinhamento?: "start" | "end";
   /** No celular, as telas que não cabem na barra inferior entram aqui. */
   comTelas?: boolean;

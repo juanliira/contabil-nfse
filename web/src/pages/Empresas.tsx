@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Plus, Search } from "lucide-react";
@@ -33,7 +33,10 @@ export default function Empresas() {
   const contaId = conta?.externalId ?? "";
   const { can } = usePermissao();
   const [params, setParams] = useSearchParams();
-  const [busca, setBusca] = useState("");
+  // A busca da barra superior chega por `?busca=`; a digitada aqui fica só na tela.
+  const buscaUrl = params.get("busca") ?? "";
+  const [busca, setBusca] = useState(buscaUrl);
+  useEffect(() => setBusca(buscaUrl), [buscaUrl]);
   // `?nova=1`: o atalho "Nova empresa" do painel abre o cadastro direto.
   const [nova, setNovaEstado] = useState(params.get("nova") === "1");
   const setNova = (aberto: boolean) => {

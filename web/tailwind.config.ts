@@ -30,6 +30,7 @@ export default {
         destructive: {
           DEFAULT: "hsl(var(--destructive))",
           foreground: "hsl(var(--destructive-foreground))",
+          texto: "hsl(var(--destructive-texto))",
         },
         muted: {
           DEFAULT: "hsl(var(--muted))",
@@ -43,7 +44,11 @@ export default {
         profundo: "hsl(var(--profundo))",
         grafico: "hsl(var(--grafico))",
         shell: "hsl(var(--shell))",
-        destaque: "hsl(var(--destaque))",
+        destaque: {
+          DEFAULT: "hsl(var(--destaque))",
+          texto: "hsl(var(--destaque-texto))",
+        },
+        trilho: "hsl(var(--trilho))",
         success: {
           DEFAULT: "hsl(var(--success))",
           foreground: "hsl(var(--success-foreground))",
@@ -75,15 +80,15 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['"Instrument Sans Variable"', '"Instrument Sans"', "system-ui", "sans-serif"],
-        titulo: ['"Schibsted Grotesk Variable"', '"Schibsted Grotesk"', "system-ui", "sans-serif"],
-        mono: ['"IBM Plex Mono"', "ui-monospace", "monospace"],
+        sans: ['"Inter Variable"', "Inter", "system-ui", "sans-serif"],
+        titulo: ['"Inter Variable"', "Inter", "system-ui", "sans-serif"],
+        mono: ["ui-monospace", "SFMono-Regular", "monospace"],
       },
       boxShadow: {
-        suave: "0 1px 2px hsl(224 45% 13% / 0.05)",
-        // Folha sobre a mesa: sombra baixa e larga, como papel.
-        folha: "0 1px 1px hsl(224 45% 13% / 0.04), 0 2px 4px hsl(224 45% 13% / 0.03), 0 18px 40px -24px hsl(224 45% 13% / 0.22)",
-        elevada: "0 1px 2px hsl(224 45% 13% / 0.05), 0 12px 32px -12px hsl(224 45% 13% / 0.18)",
+        // D19: superfícies separadas por borda fina, quase sem sombra.
+        suave: "0 1px 1px hsl(240 6% 10% / 0.03)",
+        folha: "0 1px 1px hsl(240 6% 10% / 0.03)",
+        elevada: "0 1px 2px hsl(240 6% 10% / 0.06), 0 16px 40px -16px hsl(240 6% 10% / 0.35)",
       },
       transitionProperty: {
         smooth: "var(--transition-smooth)",

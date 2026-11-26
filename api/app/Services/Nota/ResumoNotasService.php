@@ -31,7 +31,7 @@ final readonly class ResumoNotasService
 
     /**
      * @return array{competencia: string, mes: array{faturamento: string, notas: int}, mesAnterior: array{faturamento: string, notas: int},
-     *     historico: list<array{competencia: string, faturamento: string, notas: int}>, das: ?EstimativaImposto, receita12Meses: string}
+     *     historico: list<array{competencia: string, faturamento: string, notas: int}>, das: ?EstimativaImposto, receita12Meses: string, limiteSimples: string}
      */
     public function daEmpresa(Empresa $empresa, CarbonImmutable $mes): array
     {
@@ -49,11 +49,14 @@ final readonly class ResumoNotasService
             // DAS do mês sobre o faturamento do mês, com a alíquota da receita dos 12 meses anteriores.
             'das' => $doMes['notas'] === 0 || $empresa->anexo_simples === null ? null : $this->calculadora->estimar($empresa->anexo_simples, $receita12, $doMes['faturamento'], $mes),
             'receita12Meses' => $receita12,
+            // Teto do Simples da tabela vigente: o painel mostra quanto da receita ele já usa (D19).
+            'limiteSimples' => $this->calculadora->limiteReceita($mes),
         ];
     }
 
     /**
-     * @return array{competencia: string, mes: array{faturamento: string, notas: int}, incertas: int,
+     * @return array{competencia: string, mes: array{faturamento: string, notas: int}, mesAnterior: array{faturamento: string, notas: int},
+     *     historico: list<array{competencia: string, faturamento: string, notas: int}>, incertas: int,
      *     rejeitadas: Collection<int, NotaFiscal>, incertasSemResposta: Collection<int, NotaFiscal>,
      *     recentes: Collection<int, NotaFiscal>}
      */
@@ -61,12 +64,15 @@ final readonly class ResumoNotasService
     {
         $mes = $mes->startOfMonth();
         $ids = $this->empresas->idsVisiveis($usuario);
-        $totais = $this->notas->totaisPorMes($ids, $mes, $mes->endOfMonth());
+        // Os mesmos 6 meses do resumo da empresa: comparação com o mês anterior e gráfico do painel (D19).
+        $totais = $this->notas->totaisPorMes($ids, $mes->subMonths(self::MESES_HISTORICO - 1), $mes->endOfMonth());
         $atencao = $this->notas->pedindoAtencao($ids, CarbonImmutable::now()->subDays(7), 5);
 
         return [
             'competencia' => $mes->format('Y-m'),
             'mes' => $totais[$mes->format('Y-m')] ?? ['faturamento' => '0.00', 'notas' => 0],
+            'mesAnterior' => $totais[$mes->subMonth()->format('Y-m')] ?? ['faturamento' => '0.00', 'notas' => 0],
+            'historico' => $this->historico($totais, $mes),
             ...$atencao,
             'recentes' => $this->notas->recentes($ids, 5),
         ];

@@ -39,11 +39,11 @@ test("telas principais sem violações de acessibilidade (tema claro e escuro)",
   for (const tema of ["light", "dark"] as const) {
     await page.evaluate((t) => localStorage.setItem("contabil-tema", t), tema);
 
-    await visitar(page, "/", "Resumo do escritório");
+    await visitar(page, "/", "Carteira do escritório");
     await semViolacoes(page, `painel (${tema})`);
     await visitar(page, "/empresas", "Empresas");
     await semViolacoes(page, `empresas (${tema})`);
-    await page.getByRole("link", { name: /Demo Sistemas/ }).click();
+    await page.getByRole("main").getByRole("link", { name: /Demo Sistemas/ }).click();
     await expect(page.getByRole("heading", { name: "Demo Sistemas" })).toBeVisible();
     await page.waitForLoadState("networkidle");
     await semViolacoes(page, `empresa (${tema})`);

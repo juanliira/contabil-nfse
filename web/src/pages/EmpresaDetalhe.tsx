@@ -142,7 +142,7 @@ export default function EmpresaDetalhe() {
       </section>
 
       <Tabs value={aba} onValueChange={(v) => setParams({ aba: v }, { replace: true })}>
-        <TabsList className="mb-5 flex h-auto flex-wrap justify-start">
+        <TabsList className="mb-5">
           <TabsTrigger value="dados">Dados</TabsTrigger>
           <TabsTrigger value="atividades">Atividades</TabsTrigger>
           <TabsTrigger value="textos">Textos</TabsTrigger>

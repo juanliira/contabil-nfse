@@ -159,17 +159,13 @@ function Detalhe({ contaId, empresaId, nota }: { contaId: string; empresaId: num
               <Valor decimal={nota.impostoEstimado} className="text-[16px]" />{" "}
               <span className="text-[12.5px] text-muted-foreground">({Number(nota.aliquotaEfetiva).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%)</span>
             </Campo>
-            <div className="sm:col-span-2">
-              <Campo rotulo="Descrição">
-                <span className="whitespace-pre-line">{nota.descricao}</span>
-              </Campo>
-            </div>
+            <Campo rotulo="Descrição" className="sm:col-span-2">
+              <span className="whitespace-pre-line">{nota.descricao}</span>
+            </Campo>
             {nota.chaveAcesso && (
-              <div className="sm:col-span-2">
-                <Campo rotulo="Chave de acesso">
-                  <span className="ident break-all text-[13px]">{nota.chaveAcesso}</span>
-                </Campo>
-              </div>
+              <Campo rotulo="Chave de acesso" className="sm:col-span-2">
+                <span className="ident break-all text-[13px]">{nota.chaveAcesso}</span>
+              </Campo>
             )}
             {nota.issRetido && <Campo rotulo="ISS">Retido pelo tomador</Campo>}
             {nota.emailEnviadoEm && <Campo rotulo="E-mail ao tomador">Enviado em {dataHora(nota.emailEnviadoEm)}</Campo>}
@@ -292,9 +288,10 @@ function Situacao({ nota, empresaId, podeEmitir }: { nota: NotaFiscal; empresaId
   return null;
 }
 
-function Campo({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
+// O div é o único filho direto do <dl> (dt e dd dentro dele): a largura vai nele, sem div extra.
+function Campo({ rotulo, children, className }: { rotulo: string; children: React.ReactNode; className?: string }) {
   return (
-    <div>
+    <div className={className}>
       <dt className="rotulo-secao mb-1">{rotulo}</dt>
       <dd>{children}</dd>
     </div>

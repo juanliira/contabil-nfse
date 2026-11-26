@@ -363,12 +363,16 @@ export interface ResumoEmpresa {
   /** null quando não há nota autorizada no mês (nada a estimar). */
   das: EstimativaImposto | null;
   receita12Meses: string;
+  /** Teto do Simples em 12 meses, da tabela vigente na API. */
+  limiteSimples: string;
   agendamentosComFalha: AgendamentoNota[];
 }
 
 export interface ResumoCarteira {
   competencia: string;
   mes: TotalMes;
+  mesAnterior: TotalMes;
+  historico: (TotalMes & { competencia: string })[];
   incertas: number;
   agendamentosComFalha: AgendamentoNota[];
   rejeitadas: NotaFiscal[];

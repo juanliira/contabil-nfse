@@ -56,7 +56,7 @@ test("dono envia e exporta o A1 após reautenticação; o cliente consulta os me
   // O escritório envia.
   await entrar(page, "dono@demo.local", SEGREDO_DONO_DEMO);
   await page.goto("/empresas");
-  await page.getByRole("link", { name: /Demo Sistemas/ }).click();
+  await page.getByRole("main").getByRole("link", { name: /Demo Sistemas/ }).click();
   await page.getByRole("tab", { name: "Certificado" }).click();
   await page.getByLabel("Arquivo do certificado (.pfx ou .p12)").setInputFiles(CAMINHO_CERTIFICADO_E2E);
   await page.getByLabel("Senha do certificado").fill("senha-errada");

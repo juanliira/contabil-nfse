@@ -24,7 +24,7 @@ async function abrirEmissaoComoCliente(page: Page) {
   await sair(page);
   await entrar(page, "dono@demo.local", SEGREDO_DONO_DEMO);
   await page.goto("/empresas");
-  await page.getByRole("link", { name: /Demo Sistemas/ }).click();
+  await page.getByRole("main").getByRole("link", { name: /Demo Sistemas/ }).click();
   await page.getByRole("tab", { name: "Certificado" }).click();
   await page.getByLabel("Arquivo do certificado (.pfx ou .p12)").setInputFiles(CAMINHO_CERTIFICADO_E2E);
   await page.getByLabel("Senha do certificado").fill(SENHA_CERTIFICADO_E2E);
@@ -64,12 +64,12 @@ test("cliente emite a nota em três campos, vê autorizada e baixa o PDF", async
   await page.getByRole("link", { name: "Notas fiscais" }).first().click();
   await expect(page.getByRole("list", { name: "Notas fiscais" })).toContainText("CLIENTE E2E EXEMPLO S.A.");
 
-  // Painel (D14): o mês passa a ter faturamento, DAS estimado por tributo e a nota nas últimas.
+  // Painel (D14, D19): o mês passa a ter faturamento, DAS estimado por tributo e a nota na atividade.
   await page.getByRole("link", { name: "Painel" }).first().click();
-  await expect(page.getByText("Faturamento dos últimos 6 meses")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Faturamento da empresa" })).toBeVisible();
   await expect(page.getByRole("list", { name: "DAS estimado por tributo" })).toContainText("ISS");
-  await expect(page.getByRole("region", { name: "Últimas notas" })).toContainText("CLIENTE E2E EXEMPLO S.A.");
-  await expect(page.getByRole("link", { name: /Emitir nota fiscal/ })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Últimas notas" })).toContainText("CLIENTE E2E EXEMPLO S.A.");
+  await expect(page.getByRole("link", { name: "Emitir nota" }).first()).toBeVisible();
 });
 
 test("formulário aponta o erro no campo antes de enviar", async ({ page }) => {

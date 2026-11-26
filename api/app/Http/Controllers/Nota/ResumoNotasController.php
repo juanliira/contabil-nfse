@@ -37,6 +37,7 @@ class ResumoNotasController extends Controller
             'historico' => $r['historico'],
             'das' => $r['das'] !== null ? EstimativaResource::make($r['das']) : null,
             'receita12Meses' => $r['receita12Meses'],
+            'limiteSimples' => $r['limiteSimples'],
             'agendamentosComFalha' => AgendamentoNotaResource::collection($this->agendamentos->pendencias($request->user(), $empresa)),
         ], mensagem: 'Resumo da empresa.');
     }
@@ -48,6 +49,8 @@ class ResumoNotasController extends Controller
         return ApiResponseFactory::success(dados: [
             'competencia' => $r['competencia'],
             'mes' => $r['mes'],
+            'mesAnterior' => $r['mesAnterior'],
+            'historico' => $r['historico'],
             'incertas' => $r['incertas'],
             'agendamentosComFalha' => AgendamentoNotaResource::collection($this->agendamentos->pendencias($request->user())),
             'rejeitadas' => NotaFiscalResource::collection($r['rejeitadas']),

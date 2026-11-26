@@ -616,7 +616,25 @@ class EmissaoNotaTest extends TestCase
             ->assertOk()
             ->assertJsonPath('payload.mes.faturamento', '0.00')
             ->assertJsonPath('payload.das', null)
+            ->assertJsonPath('payload.limiteSimples', '4800000.00')
             ->assertJsonCount(6, 'payload.historico');
+    }
+
+    #[Test]
+    public function resumo_da_carteira_traz_o_mes_anterior_e_seis_meses_de_historico(): void
+    {
+        $this->emitir($this->cliente, ['valor' => '1000.00'])->assertCreated();
+        $mes = now()->format('Y-m');
+
+        $this->actingAs($this->dono)->getJson('/api/conta/'.$this->dono->conta->external_id."/notas/resumo?mes={$mes}")
+            ->assertOk()
+            ->assertJsonPath('payload.mes.faturamento', '1000.00')
+            ->assertJsonPath('payload.mesAnterior.faturamento', '0.00')
+            ->assertJsonPath('payload.mesAnterior.notas', 0)
+            ->assertJsonCount(6, 'payload.historico')
+            ->assertJsonPath('payload.historico.5.competencia', $mes)
+            ->assertJsonPath('payload.historico.5.notas', 1)
+            ->assertJsonPath('payload.historico.4.faturamento', '0.00');
     }
 
     #[Test]

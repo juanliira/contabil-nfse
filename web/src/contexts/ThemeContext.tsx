@@ -25,9 +25,8 @@ function getInitialTheme(): Theme {
   } catch (e) {
     void e;
   }
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
+  // D19: o escuro é o padrão; a escolha da pessoa fica guardada.
+  return "dark";
 }
 
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {

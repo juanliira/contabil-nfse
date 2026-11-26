@@ -41,6 +41,12 @@ final class CalculadoraSimples
     }
 
     /** @param  list<array<string, mixed>>  $faixas @return array<string, mixed> */
+    /** Teto de receita bruta em 12 meses para continuar no Simples, pela tabela vigente. */
+    public function limiteReceita(CarbonImmutable $competencia): string
+    {
+        return Decimal::arredondar((string) $this->tabelaVigente($competencia)['limite_receita']);
+    }
+
     private function faixa(array $faixas, string $receita): array
     {
         foreach ($faixas as $faixa) {

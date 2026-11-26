@@ -19,3 +19,15 @@ export function decimalParaTexto(decimal: string): string {
   const [inteiro, centavos = "00"] = decimal.split(".");
   return `${inteiro.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${centavos.padEnd(2, "0").slice(0, 2)}`;
 }
+
+/**
+ * Só para exibição em gráfico e indicador: "186420.00" → "R$ 186,4 mil", "1284000.00" → "R$ 1,28 mi".
+ * A conta de verdade nunca passa por aqui.
+ */
+export function valorCompacto(decimal: string): string {
+  const n = Number(decimal);
+  const fmt = (v: number, casas: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: casas });
+  if (n >= 1_000_000) return `R$ ${fmt(n / 1_000_000, 2)} mi`;
+  if (n >= 1_000) return `R$ ${fmt(n / 1_000, 1)} mil`;
+  return `R$ ${fmt(n, 2)}`;
+}

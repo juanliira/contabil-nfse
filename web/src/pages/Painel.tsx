@@ -1,56 +1,52 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
-  Building2,
   BadgeCheck,
-  CircleDollarSign,
+  Building2,
   CalendarDays,
-  Copy,
-  FilePlus2,
-  FileText,
-  History,
+  CircleDollarSign,
+  FileCheck2,
   KeyRound,
   Mail,
   MessageCircle,
   Receipt,
-  Settings,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  UserPlus,
   XCircle,
-  RefreshCw,
 } from "lucide-react";
 
-import { RequisitosEmpresa } from "@/components/empresas/RequisitosEmpresa";
-import { AtividadesRecentes } from "@/components/painel/AtividadesRecentes";
-import { IndicadorPainel } from "@/components/painel/IndicadorPainel";
-import { ResumoDoMes } from "@/components/painel/ResumoDoMes";
-import { UltimasNotas } from "@/components/painel/UltimasNotas";
 import { ListaGuias } from "@/components/guias/ListaGuias";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { Carimbo } from "@/components/shared/Carimbo";
+import { itemDaPagina } from "@/components/layout/navegacao";
+import { AtividadeRecente } from "@/components/painel/AtividadeRecente";
+import { BarrasFaturamento } from "@/components/painel/BarrasFaturamento";
+import { CartaoIndicador } from "@/components/painel/CartaoIndicador";
+import { DasDoMes } from "@/components/painel/DasDoMes";
+import { EmpresaEmFoco, type Proximo } from "@/components/painel/EmpresaEmFoco";
+import { LimiteSimples } from "@/components/painel/LimiteSimples";
+import { ResumoDoPeriodo } from "@/components/painel/ResumoDoPeriodo";
+import { SituacaoEmpresas, type GrupoSituacao } from "@/components/painel/SituacaoEmpresas";
 import { EstadoErro } from "@/components/shared/EstadoErro";
-import { Valor } from "@/components/shared/Valor";
 import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEmpresaAtual } from "@/contexts/EmpresaAtualContext";
-import { useToast } from "@/hooks/use-toast";
 import { usePermissao } from "@/hooks/usePermissao";
-import { diasAte, formatarData } from "@/lib/datas";
+import { diasAte, formatarData, prazoRelativo } from "@/lib/datas";
 import { primeiroNome, saudacao } from "@/lib/formatos";
-import { competenciaCurta, mesPorExtenso } from "@/lib/notas";
+import { valorCompacto } from "@/lib/moeda";
+import { competenciaCurta, mesPorExtenso, variacao } from "@/lib/notas";
 import { queryKeys } from "@/lib/queryKeys";
-import { cn } from "@/lib/utils";
-import { formatarCnpj, formatarTelefone } from "@/lib/validations";
+import { formatarTelefone } from "@/lib/validations";
 import { contaService } from "@/services/contaService";
-import { empresaService } from "@/services/empresaService";
 import { guiaService } from "@/services/guiaService";
 import { notaService } from "@/services/notaService";
-import type { AgendamentoNota, Empresa } from "@/types";
+import type { AgendamentoNota, Empresa, Guia, ResumoEmpresa } from "@/types";
 
 const DIAS_ALERTA_CERTIFICADO = 30;
 /** §7.5: o cliente vê as guias que vencem nos próximos 30 dias. */
@@ -60,24 +56,71 @@ function plural(n: number, um: string, varios: string): string {
   return `${n} ${n === 1 ? um : varios}`;
 }
 
+/** "+9 sobre outubro", "−2 sobre outubro" ou "igual a outubro". */
+function diferenca(atual: number, anterior: number): { texto: string; tom: "positivo" | "neutro" } {
+  const d = atual - anterior;
+  if (d === 0) return { texto: "Igual", tom: "neutro" };
+  return { texto: `${d > 0 ? "+" : "−"}${Math.abs(d)}`, tom: d > 0 ? "positivo" : "neutro" };
+}
+
+function percentual(delta: number | null): { texto: string; tom: "positivo" | "neutro" } | undefined {
+  if (delta === null) return undefined;
+  const texto = `${delta >= 0 ? "+" : "−"}${Math.abs(delta).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+  return { texto, tom: delta >= 0 ? "positivo" : "neutro" };
+}
+
+/** Frase do cartão "O mês, resumido": só fala do que existe (nada de "0 que vencem hoje"). */
+function resumoDoMes(notas: number, mes: string, atrasadas: number, venceHoje: number, atencao: number): string {
+  const guias = [
+    atrasadas > 0 ? plural(atrasadas, "guia atrasada", "guias atrasadas") : "",
+    venceHoje > 0 ? plural(venceHoje, "guia vence hoje", "guias vencem hoje") : "",
+  ].filter(Boolean);
+  const frase = `${plural(notas, "nota autorizada", "notas autorizadas")} em ${mes}${guias.length ? `, ${guias.join(" e ")}` : ", nenhuma guia pendente"}.`;
+  return `${frase} ${atencao > 0 ? `${plural(atencao, "empresa pede", "empresas pedem")} atenção.` : "Nenhuma empresa com pendência."}`;
+}
+
+function mesAnteriorDe(competencia: string): string {
+  const [ano, mes] = competencia.split("-").map(Number);
+  const anterior = mes === 1 ? `${ano - 1}-12` : `${ano}-${String(mes - 1).padStart(2, "0")}`;
+  return mesPorExtenso(anterior);
+}
+
+/** Vencimentos da empresa nos próximos 30 dias: guias a pagar e o certificado. */
+function proximosDa(empresa: Empresa, guias: Guia[]): Proximo[] {
+  const lista: Proximo[] = guias
+    .filter((g) => g.situacao !== "paga" && diasAte(g.vencimento) <= DIAS_GUIA_A_PAGAR)
+    .sort((a, b) => a.vencimento.localeCompare(b.vencimento))
+    .slice(0, 3)
+    .map((g) => ({
+      id: `guia-${g.id}`,
+      titulo: `${g.tipoRotulo} de ${competenciaCurta(`${g.competencia}-01`)}`,
+      quando: g.situacao === "atrasada" ? `Venceu em ${formatarData(g.vencimento)}` : `Vence ${prazoRelativo(g.vencimento)} · ${formatarData(g.vencimento)}`,
+      tipo: "guia",
+      href: `/guias?empresa=${empresa.id}`,
+    }));
+  const cert = empresa.certificado;
+  if (cert && !cert.vencido && cert.diasParaVencer <= DIAS_ALERTA_CERTIFICADO) {
+    lista.push({ id: "certificado", titulo: "Certificado digital vence", quando: `${formatarData(cert.validoAte)} · em ${plural(cert.diasParaVencer, "dia", "dias")}`, tipo: "certificado", href: `/empresas/${empresa.id}?aba=certificado` });
+  }
+  return lista;
+}
+
 /**
- * Painel (ESPECIFICACAO M8). Estrutura inspirada em portais de cliente: empresa em
- * foco, ações rápidas e "para fazer agora". Só dado real: sem nota emitida ainda,
- * nada de faturamento ou imposto inventado.
+ * Painel (ESPECIFICACAO M8, D14 e D19): indicadores, situação da carteira, gráficos,
+ * pendências e atividade, com a empresa em foco à direita. Só dado real.
  */
 export default function Painel() {
-  const { usuario, conta } = useAuth();
-  const { empresaAtual, carregando, erro, tentarNovamente } = useEmpresaAtual();
+  const { usuario } = useAuth();
+  const { carregando, erro, tentarNovamente } = useEmpresaAtual();
   const doEscritorio = usuario?.tipo === "escritorio";
 
   return (
-    <MainLayout>
+    <MainLayout variante="largo">
       <PageHeader
-        eyebrow={doEscritorio ? conta?.nome : empresaAtual?.nomeExibicao ?? conta?.nome}
-        title={doEscritorio ? "Resumo do escritório" : "Resumo da empresa"}
-        subtitle={usuario?.nome ? `${saudacao()}, ${primeiroNome(usuario.nome)}.` : undefined}
+        eyebrow={usuario?.nome ? `${saudacao()}, ${primeiroNome(usuario.nome)}.` : undefined}
+        title={doEscritorio ? "Carteira do escritório" : "Resumo da empresa"}
       />
-
+      <AbasPainel />
       {carregando && <Loading className="py-16" />}
       {Boolean(erro) && <EstadoErro erro={erro} onTentarNovamente={tentarNovamente} />}
       {!carregando && !erro && (doEscritorio ? <PainelEscritorio /> : <PainelCliente />)}
@@ -85,10 +128,63 @@ export default function Painel() {
   );
 }
 
+/** Abas do topo (D19): o resumo fica aqui; as outras levam às telas de cada assunto. */
+function AbasPainel() {
+  const { usuario } = useAuth();
+  const { can } = usePermissao();
+  const abas = [
+    { href: "/notas", nome: "Notas", visivel: can("notas.ver") },
+    { href: "/guias", nome: itemDaPagina("/guias", usuario?.tipo)?.nome ?? "Guias", visivel: can("guias.ver") },
+    { href: "/agendamentos", nome: "Agendamentos", visivel: can("notas.ver") },
+  ].filter((a) => a.visivel);
+
+  return (
+    <nav aria-label="Seções" className="mb-6 flex gap-1 overflow-x-auto border-b">
+      <span aria-current="page" className="-mb-px border-b-2 border-foreground px-3 py-2.5 text-[14px] font-semibold">Resumo</span>
+      {abas.map((a) => (
+        <Link key={a.href} to={a.href} className="-mb-px border-b-2 border-transparent px-3 py-2.5 text-[14px] text-muted-foreground transition-colors hover:text-foreground">
+          {a.nome}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** Duas colunas: conteúdo e a empresa em foco (vai para baixo em telas menores). */
+function Colunas({ principal, lateral }: { principal: ReactNode; lateral: ReactNode }) {
+  return (
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="min-w-0 space-y-7">{principal}</div>
+      <aside aria-label="Empresa em foco" className="min-w-0 space-y-4 xl:sticky xl:top-[88px]">{lateral}</aside>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ Escritório */
 
+function useResumoEmpresa(contaId: string, empresa: Empresa | null) {
+  return useQuery({
+    queryKey: queryKeys.notas.resumoEmpresa(contaId, empresa?.id ?? 0),
+    queryFn: () => notaService.resumoEmpresa(contaId, empresa?.id ?? 0),
+    enabled: contaId !== "" && empresa !== null,
+  });
+}
+
+function useGuiasDa(contaId: string, empresa: Empresa | null, habilitado: boolean) {
+  const filtros = { empresaId: empresa?.id };
+  return useQuery({
+    queryKey: queryKeys.guias.lista(contaId, filtros),
+    queryFn: () => guiaService.listar(contaId, filtros),
+    enabled: contaId !== "" && empresa !== null && habilitado,
+  });
+}
+
+function certificadoVencendo(e: Empresa): boolean {
+  return e.certificado !== null && !e.certificado.vencido && e.certificado.diasParaVencer <= DIAS_ALERTA_CERTIFICADO;
+}
+
 function precisaAtencao(e: Empresa): boolean {
-  return e.ativa && (e.pendencias.length > 0 || (e.certificado !== null && e.certificado.diasParaVencer <= DIAS_ALERTA_CERTIFICADO));
+  return e.ativa && (e.pendencias.length > 0 || certificadoVencendo(e));
 }
 
 function PainelEscritorio() {
@@ -96,122 +192,196 @@ function PainelEscritorio() {
   const { conta } = useAuth();
   const contaId = conta?.externalId ?? "";
   const { empresas } = useEmpresaAtual();
+  const [params, setParams] = useSearchParams();
+
   const resumo = useQuery({
     queryKey: queryKeys.notas.resumoCarteira(contaId),
     queryFn: () => notaService.resumoCarteira(contaId),
     enabled: contaId !== "" && can("notas.ver"),
   });
-  const r = resumo.data;
-  const agendamentos = r?.agendamentosComFalha ?? [];
   const filtrosAtrasadas = { situacao: "atrasada" as const };
   const atrasadas = useQuery({
     queryKey: queryKeys.guias.lista(contaId, filtrosAtrasadas),
     queryFn: () => guiaService.listar(contaId, filtrosAtrasadas),
     enabled: contaId !== "" && can("guias.ver"),
   });
-  const guiasAtrasadas = atrasadas.data ?? [];
-  const notasComProblema = (r?.rejeitadas.length ?? 0) + (r?.incertasSemResposta.length ?? 0) + agendamentos.length + guiasAtrasadas.length;
+  const filtrosAVencer = { situacao: "a_vencer" as const };
+  const aVencer = useQuery({
+    queryKey: queryKeys.guias.lista(contaId, filtrosAVencer),
+    queryFn: () => guiaService.listar(contaId, filtrosAVencer),
+    enabled: contaId !== "" && can("guias.ver"),
+  });
+
   const ativas = empresas.filter((e) => e.ativa);
-  const prontas = ativas.filter((e) => e.podeEmitir).length;
+  const foco = ativas.find((e) => String(e.id) === params.get("foco")) ?? ativas.find((e) => e.podeEmitir) ?? ativas[0] ?? null;
+  const resumoFoco = useResumoEmpresa(contaId, foco);
+  const guiasFoco = useGuiasDa(contaId, foco, can("guias.ver"));
+
+  const r = resumo.data;
+  const guiasAtrasadas = atrasadas.data ?? [];
+  const proximas = (aVencer.data ?? []).filter((g) => diasAte(g.vencimento) <= DIAS_GUIA_A_PAGAR);
+  const hoje = proximas.filter((g) => diasAte(g.vencimento) === 0).length;
+  const agendamentos = r?.agendamentosComFalha ?? [];
   const atencao = ativas.filter(precisaAtencao);
+  const comGuiaAtrasada = ativas.filter((e) => guiasAtrasadas.some((g) => g.empresa?.id === e.id));
 
-  return (
-    <div className="space-y-6">
+  if (ativas.length === 0) {
+    return (
+      <Folha>
+        <h2 className="text-[20px] font-semibold">Comece pela primeira empresa</h2>
+        <p className="mt-2 max-w-prose text-muted-foreground">
+          Cadastre a empresa pelo CNPJ, configure a atividade e envie o certificado. Depois, convide o cliente para emitir as notas pelo portal.
+        </p>
+        {can("empresas.gerenciar") && (
+          <Button asChild className="mt-5">
+            <Link to="/empresas?nova=1">Cadastrar empresa</Link>
+          </Button>
+        )}
+      </Folha>
+    );
+  }
 
+  const grupos: GrupoSituacao[] = [
+    { nome: "Em configuração", detalhe: "Falta algo para emitir", empresas: ativas.filter((e) => !e.podeEmitir), cor: "neutra", href: "/empresas" },
+    { nome: "Prontas para emitir", detalhe: "Tudo em dia", empresas: ativas.filter((e) => e.podeEmitir), cor: "verde", href: "/empresas" },
+    { nome: "Certificado vencendo", detalhe: `Em até ${DIAS_ALERTA_CERTIFICADO} dias`, empresas: ativas.filter(certificadoVencendo), cor: "laranja", href: "/empresas" },
+    { nome: "Guia atrasada", detalhe: "Confira com o cliente", empresas: comGuiaAtrasada, cor: "azul", href: "/guias?situacao=atrasada" },
+  ];
+  const itensPendentes = atencao.length + guiasAtrasadas.length + agendamentos.length + (r?.rejeitadas.length ?? 0) + (r?.incertasSemResposta.length ?? 0);
 
-      <AcoesRapidas>
-        {can("notas.emitir") && prontas > 0 && <AcaoRapida href="/notas/emitir" icone={FilePlus2} rotulo="Emitir nota" destaque />}
-        {can("empresas.gerenciar") && <AcaoRapida href="/empresas?nova=1" icone={Building2} rotulo="Nova empresa" destaque={!can("notas.emitir") || prontas === 0} />}
-        {can("notas.ver") && <AcaoRapida href="/agendamentos" icone={CalendarDays} rotulo="Agendamentos" />}
-        {can("clientes.gerenciar") && <AcaoRapida href="/usuarios?tipo=cliente" icone={UserPlus} rotulo="Convidar cliente" />}
-        <AcaoRapida href="/empresas" icone={Building2} rotulo="Ver empresas" />
-        {can("auditoria.ver") && <AcaoRapida href="/auditoria" icone={History} rotulo="Auditoria" />}
-        {can("conta.gerenciar") && <AcaoRapida href="/conta" icone={Settings} rotulo="Dados do escritório" />}
-      </AcoesRapidas>
-      {ativas.length === 0 ? (
-        <Folha>
-          <h2 className="font-titulo text-[22px] font-bold tracking-tight">Comece pela primeira empresa</h2>
-          <p className="mt-2 max-w-prose text-muted-foreground">
-            Cadastre a empresa pelo CNPJ, configure a atividade e envie o certificado. Depois, convide o cliente para emitir as notas pelo portal.
-          </p>
-        </Folha>
-      ) : (
-        <>
-          {resumo.isError && <EstadoErro erro={resumo.error} onTentarNovamente={() => void resumo.refetch()} />}
-          <section aria-labelledby="carteira-metricas">
-            <h2 id="carteira-metricas" className="mb-2 text-sm font-semibold">
-              {r ? `Carteira em ${mesPorExtenso(r.competencia)}` : "Carteira"}
-            </h2>
-            <div className={cn("grid gap-px overflow-hidden rounded-xl border bg-border", r ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-2")}>
-              {r && <IndicadorPainel titulo="Faturamento do mês" icone={CircleDollarSign} detalhe="Notas autorizadas da carteira">
-                <Valor decimal={r.mes.faturamento} />
-              </IndicadorPainel>}
-              {r && <IndicadorPainel titulo="Notas autorizadas" icone={FileText}>{r.mes.notas}</IndicadorPainel>}
-              <IndicadorPainel titulo="Prontas para emitir" icone={BadgeCheck} cor="verde" detalhe={plural(ativas.length, "empresa ativa na carteira", "empresas ativas na carteira")}>
-                {prontas}
-              </IndicadorPainel>
-              <IndicadorPainel titulo="Empresas que pedem atenção" icone={Building2} cor={atencao.length ? "ambar" : "primaria"}>
-                {atencao.length}
-              </IndicadorPainel>
-            </div>
-          </section>
+  const principal = (
+    <>
+      {resumo.isError && <EstadoErro erro={resumo.error} onTentarNovamente={() => void resumo.refetch()} />}
+      <section aria-labelledby="titulo-visao" className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="titulo-visao" className="text-[16px] font-semibold">Visão geral</h2>
+          {r && <span className="rounded-[10px] border px-3 py-1.5 text-[13px] capitalize">{mesPorExtenso(r.competencia)}</span>}
+        </div>
+        <div className="grid gap-3.5 sm:grid-cols-3">
+          {r && (
+            <CartaoIndicador
+              titulo="Notas autorizadas no mês"
+              icone={FileCheck2}
+              cor="azul"
+              valor={r.mes.notas}
+              destaque={diferenca(r.mes.notas, r.mesAnterior.notas)}
+              complemento={`em relação a ${mesAnteriorDe(r.competencia)}`}
+            />
+          )}
+          {r && (
+            <CartaoIndicador
+              titulo="Faturamento da carteira"
+              icone={CircleDollarSign}
+              cor="verde"
+              valor={valorCompacto(r.mes.faturamento)}
+              destaque={percentual(variacao(r.mes.faturamento, r.mesAnterior.faturamento))}
+              complemento={variacao(r.mes.faturamento, r.mesAnterior.faturamento) === null ? "Sem base no mês anterior" : `em relação a ${mesAnteriorDe(r.competencia)}`}
+            />
+          )}
+          {can("guias.ver") && (
+            <CartaoIndicador
+              titulo="Guias a vencer em 30 dias"
+              icone={Receipt}
+              cor="laranja"
+              valor={proximas.length}
+              destaque={hoje > 0 ? { texto: String(hoje), tom: "alerta" } : undefined}
+              complemento={hoje > 0 ? (hoje === 1 ? "vence hoje" : "vencem hoje") : guiasAtrasadas.length > 0 ? plural(guiasAtrasadas.length, "atrasada", "atrasadas") : "Nenhuma vence hoje"}
+            />
+          )}
+        </div>
+      </section>
 
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-            {r && <UltimasNotas notas={r.recentes} mostrarEmpresa />}
-            <ParaFazerAgora resumo={plural(atencao.length + notasComProblema, "item", "itens")}>
-              <PendenciasAgendamento agendamentos={agendamentos} />
-              {guiasAtrasadas.map((g) => (
-                <ItemParaFazer
-                  key={`guia-${g.id}`}
-                  icone={Receipt}
-                  titulo={`Guia atrasada: ${g.empresa?.nome ?? ""}`}
-                  detalhe={`${g.tipoRotulo} de ${competenciaCurta(`${g.competencia}-01`)}, venceu em ${formatarData(g.vencimento)}. Confira com o cliente se já foi paga.`}
-                  acao={{ rotulo: "Ver guias", href: `/guias?empresa=${g.empresa?.id}&situacao=atrasada` }}
-                />
-              ))}
-              {r?.incertasSemResposta.map((n) => (
-                <ItemParaFazer
-                  key={`incerta-${n.id}`}
-                  icone={RefreshCw}
-                  titulo={`Nota sem resposta da Receita: ${n.empresa?.nome ?? ""}`}
-                  detalhe="O sistema consultou por 24 horas e a Receita não respondeu. Confira no portal nacional antes de emitir de novo."
-                  acao={{ rotulo: "Ver a nota", href: `/notas/${n.empresa?.id}/${n.id}` }}
-                />
-              ))}
-              {r?.rejeitadas.map((n) => (
-                <ItemParaFazer
-                  key={`rejeitada-${n.id}`}
-                  icone={XCircle}
-                  titulo={`Nota recusada: ${n.empresa?.nome ?? ""}`}
-                  detalhe={n.rejeicao?.erros[0]?.descricao ?? n.rejeicao?.mensagem ?? "A Receita recusou a nota."}
-                  acao={{ rotulo: "Ver a nota", href: `/notas/${n.empresa?.id}/${n.id}` }}
-                />
-              ))}
-              {atencao.length === 0 && notasComProblema === 0 ? (
-                <TudoEmDia texto="Todas as empresas estão prontas e com certificado válido." />
-              ) : (
-                atencao.map((e) => (
-                  <ItemParaFazer
-                    key={e.id}
-                    icone={e.pendencias.length > 0 ? ShieldAlert : KeyRound}
-                    titulo={e.nomeExibicao}
-                    detalhe={
-                      e.pendencias[0]?.mensagem ??
-                      (e.certificado ? `Certificado vence em ${formatarData(e.certificado.validoAte)} (${plural(e.certificado.diasParaVencer, "dia", "dias")}).` : "")
-                    }
-                    extra={<RequisitosEmpresa empresa={e} compacto />}
-                    acao={{ rotulo: "Resolver", href: `/empresas/${e.id}` }}
-                  />
-                ))
-              )}
-            </ParaFazerAgora>
+      <SituacaoEmpresas grupos={grupos} total={ativas.length} />
 
-          </div>
-          <AtividadesRecentes contaId={contaId} />
-        </>
-      )}
+      <div className="grid gap-3.5 lg:grid-cols-2">
+        {r && <BarrasFaturamento historico={r.historico} titulo="Faturamento da carteira" subtitulo="Notas autorizadas nos últimos 6 meses" />}
+        {foco && resumoFoco.data && <LimiteSimples empresa={foco.nomeExibicao} receita12Meses={resumoFoco.data.receita12Meses} limite={resumoFoco.data.limiteSimples} />}
+      </div>
+
+      <ParaFazerAgora resumo={plural(itensPendentes, "item", "itens")}>
+        <PendenciasAgendamento agendamentos={agendamentos} />
+        {guiasAtrasadas.map((g) => (
+          <ItemParaFazer
+            key={`guia-${g.id}`}
+            icone={Receipt}
+            titulo={`Guia atrasada: ${g.empresa?.nome ?? ""}`}
+            detalhe={`${g.tipoRotulo} de ${competenciaCurta(`${g.competencia}-01`)}, venceu em ${formatarData(g.vencimento)}. Confira com o cliente se já foi paga.`}
+            acao={{ rotulo: "Ver guias", href: `/guias?empresa=${g.empresa?.id}&situacao=atrasada` }}
+          />
+        ))}
+        {r?.incertasSemResposta.map((n) => (
+          <ItemParaFazer
+            key={`incerta-${n.id}`}
+            icone={RefreshCw}
+            titulo={`Nota sem resposta da Receita: ${n.empresa?.nome ?? ""}`}
+            detalhe="O sistema consultou por 24 horas e a Receita não respondeu. Confira no portal nacional antes de emitir de novo."
+            acao={{ rotulo: "Ver a nota", href: `/notas/${n.empresa?.id}/${n.id}` }}
+          />
+        ))}
+        {r?.rejeitadas.map((n) => (
+          <ItemParaFazer
+            key={`rejeitada-${n.id}`}
+            icone={XCircle}
+            titulo={`Nota recusada: ${n.empresa?.nome ?? ""}`}
+            detalhe={n.rejeicao?.erros[0]?.descricao ?? n.rejeicao?.mensagem ?? "A Receita recusou a nota."}
+            acao={{ rotulo: "Ver a nota", href: `/notas/${n.empresa?.id}/${n.id}` }}
+          />
+        ))}
+        {atencao.map((e) => (
+          <ItemParaFazer
+            key={e.id}
+            icone={e.pendencias.length > 0 ? ShieldAlert : KeyRound}
+            titulo={e.nomeExibicao}
+            detalhe={e.pendencias[0]?.mensagem ?? (e.certificado ? `Certificado vence em ${formatarData(e.certificado.validoAte)} (${plural(e.certificado.diasParaVencer, "dia", "dias")}).` : "")}
+            acao={{ rotulo: "Resolver", href: `/empresas/${e.id}` }}
+          />
+        ))}
+        {itensPendentes === 0 && <TudoEmDia texto="Todas as empresas estão prontas e com certificado válido." />}
+      </ParaFazerAgora>
+
+      <AtividadeRecente contaId={contaId} notas={r?.recentes ?? []} />
+    </>
+  );
+
+  const seletor = ativas.length > 1 && (
+    <div>
+      <label htmlFor="empresa-em-foco" className="mb-1.5 block text-[12.5px] text-muted-foreground">Empresa em foco</label>
+      <Select value={foco ? String(foco.id) : undefined} onValueChange={(v) => setParams((p) => { p.set("foco", v); return p; }, { replace: true })}>
+        <SelectTrigger id="empresa-em-foco" className="h-10 bg-card">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {ativas.map((e) => (
+            <SelectItem key={e.id} value={String(e.id)}>{e.nomeExibicao}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
+
+  const lateral = (
+    <>
+      {foco && <EmpresaEmFoco empresa={foco} resumo={resumoFoco.data} proximos={proximosDa(foco, guiasFoco.data ?? [])} seletor={seletor} />}
+      {r && (
+        <ResumoDoPeriodo
+          titulo="O mês, resumido"
+          texto={resumoDoMes(r.mes.notas, mesPorExtenso(r.competencia), guiasAtrasadas.length, hoje, atencao.length)}
+          acoes={
+            <>
+              <Button asChild size="sm" className="h-9">
+                <Link to={guiasAtrasadas.length > 0 ? "/guias?situacao=atrasada" : "/notas"}>{guiasAtrasadas.length > 0 ? "Ver guias atrasadas" : "Ver notas"}</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline" className="h-9">
+                <Link to="/empresas">Empresas</Link>
+              </Button>
+            </>
+          }
+        />
+      )}
+    </>
+  );
+
+  return <Colunas principal={principal} lateral={lateral} />;
 }
 
 /* ------------------------------------------------------------------ Cliente */
@@ -227,39 +397,21 @@ function PainelCliente() {
     queryFn: () => contaService.buscar(contaId),
     enabled: contaId !== "",
   });
-
-  const atividades = useQuery({
-    queryKey: queryKeys.empresas.atividades(contaId, e?.id ?? 0),
-    queryFn: () => empresaService.listarAtividades(contaId, e?.id ?? 0),
-    enabled: contaId !== "" && e !== null,
-  });
-
-  const resumo = useQuery({
-    queryKey: queryKeys.notas.resumoEmpresa(contaId, e?.id ?? 0),
-    queryFn: () => notaService.resumoEmpresa(contaId, e?.id ?? 0),
-    enabled: contaId !== "" && e !== null,
-  });
-
+  const resumo = useResumoEmpresa(contaId, e);
   const filtrosUltimas = { empresaId: e?.id, perPage: 5 };
   const ultimas = useQuery({
     queryKey: queryKeys.notas.lista(contaId, filtrosUltimas),
     queryFn: () => notaService.listar(contaId, filtrosUltimas),
     enabled: contaId !== "" && e !== null,
   });
-
-  const filtrosGuias = { empresaId: e?.id };
-  const guias = useQuery({
-    queryKey: queryKeys.guias.lista(contaId, filtrosGuias),
-    queryFn: () => guiaService.listar(contaId, filtrosGuias),
-    enabled: contaId !== "" && e !== null && can("guias.ver"),
-  });
+  const guias = useGuiasDa(contaId, e, can("guias.ver"));
   // §7.5: atrasadas e as que vencem em até 30 dias.
   const guiasAPagar = (guias.data ?? []).filter((g) => g.situacao === "atrasada" || (g.situacao === "a_vencer" && diasAte(g.vencimento) <= DIAS_GUIA_A_PAGAR));
 
   if (!e) {
     return (
       <Folha>
-        <h2 className="font-titulo text-[22px] font-bold tracking-tight">Sua empresa ainda não foi liberada</h2>
+        <h2 className="text-[20px] font-semibold">Sua empresa ainda não foi liberada</h2>
         <p className="mt-2 max-w-prose text-muted-foreground">O escritório de contabilidade libera o acesso à empresa. Fale com ele se já devia estar aqui.</p>
       </Folha>
     );
@@ -267,253 +419,133 @@ function PainelCliente() {
 
   const telefone = escritorio.data?.telefone?.replace(/\D/g, "") ?? "";
   const whatsapp = telefone ? `https://wa.me/55${telefone}` : null;
-  const certificadoVencendo = e.certificado !== null && !e.certificado.vencido && e.certificado.diasParaVencer <= DIAS_ALERTA_CERTIFICADO;
-  // Com as duas etapas suspensas na API (só local), o painel não cobra a ativação.
   const cobrarDuasEtapas = !usuario?.duasEtapas.ativa && !usuario?.duasEtapas.suspensa;
-  const padrao = atividades.data?.find((a) => a.padrao);
-  const urlEmpresa = `/empresas/${e.id}`;
   const agendamentos = resumo.data?.agendamentosComFalha ?? [];
+  const pendentes = e.pendencias.length + agendamentos.length + (certificadoVencendo(e) ? 1 : 0) + (cobrarDuasEtapas ? 1 : 0);
 
-  return (
-    <div className="space-y-6">
-
-
-      <AcoesRapidas>
-        {can("notas.emitir") && (e.podeEmitir ? (
-          <AcaoRapida href="/notas/emitir" icone={FilePlus2} rotulo="Emitir nota fiscal" destaque />
-        ) : (
-          <AcaoRapida icone={FilePlus2} rotulo="Emitir nota fiscal" destaque desabilitada etiqueta="Configuração pendente" />
-        ))}
-        <AcaoRapida href="/notas" icone={FileText} rotulo="Notas fiscais" />
-        <AcaoRapida href="/agendamentos" icone={CalendarDays} rotulo="Agendamentos" />
-        <AcaoRapida href={`${urlEmpresa}?aba=textos`} icone={FileText} rotulo="Textos das notas" />
-        <AcaoRapida href={`${urlEmpresa}?aba=certificado`} icone={KeyRound} rotulo="Certificado digital" />
-        <AcaoRapida href={`${urlEmpresa}?aba=dados`} icone={Building2} rotulo="Dados da empresa" />
-      </AcoesRapidas>
+  const principal = (
+    <>
+      {resumo.isError && <EstadoErro erro={resumo.error} onTentarNovamente={() => void resumo.refetch()} />}
+      {resumo.data && <IndicadoresCliente resumo={resumo.data} guiasAPagar={guiasAPagar.length} />}
 
       {guiasAPagar.length > 0 && (
         <section aria-labelledby="titulo-guias-a-pagar" className="space-y-3">
-          <h2 id="titulo-guias-a-pagar" className="font-titulo text-[20px] font-bold tracking-tight">
-            Guias a pagar
-          </h2>
+          <h2 id="titulo-guias-a-pagar" className="text-[16px] font-semibold">Guias a pagar</h2>
           <ListaGuias contaId={contaId} guias={guiasAPagar} empresaId={e.id} />
         </section>
       )}
 
-      {resumo.isError && <EstadoErro erro={resumo.error} onTentarNovamente={() => void resumo.refetch()} />}
-      {resumo.data && <ResumoDoMes resumo={resumo.data} podeEmitir={e.podeEmitir && can("notas.emitir")} />}
-
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        {ultimas.data && <UltimasNotas notas={ultimas.data.payload} empresaId={e.id} />}
-        <ParaFazerAgora resumo={plural(e.pendencias.length + agendamentos.length + (certificadoVencendo ? 1 : 0) + (cobrarDuasEtapas ? 1 : 0), "item", "itens")}>
-          <PendenciasAgendamento agendamentos={agendamentos} />
-          {e.pendencias.map((p) => (
-            <ItemParaFazer
-              key={p.codigo}
-              icone={ShieldAlert}
-              titulo={p.mensagem}
-              detalhe="Com o seu escritório: ele configura a empresa para emitir."
-              acao={whatsapp ? { rotulo: "Falar com o escritório", href: whatsapp, externo: true } : undefined}
-            />
-          ))}
-          {certificadoVencendo && e.certificado && (
-            <ItemParaFazer
-              icone={KeyRound}
-              titulo={`Certificado digital vence em ${plural(e.certificado.diasParaVencer, "dia", "dias")}`}
-              detalhe={`Válido até ${formatarData(e.certificado.validoAte)}. Renove com a certificadora e mande o novo arquivo ao escritório.`}
-              acao={whatsapp ? { rotulo: "Avisar o escritório", href: whatsapp, externo: true } : undefined}
-            />
-          )}
-          {cobrarDuasEtapas && (
-            <ItemParaFazer
-              icone={ShieldCheck}
-              titulo="Ative a verificação em duas etapas"
-              detalhe="Protege o acesso às notas e ao certificado da empresa."
-              acao={{ rotulo: "Ativar", href: "/seguranca" }}
-            />
-          )}
-          {e.pendencias.length === 0 && agendamentos.length === 0 && guiasAPagar.length === 0 && !certificadoVencendo && !cobrarDuasEtapas && (
-            <TudoEmDia texto="Nada pendente. A empresa está pronta para emitir." />
-          )}
-        </ParaFazerAgora>
-
-      </div>
-
-      <AtividadesRecentes contaId={contaId} empresaId={e.id} />
-
-      <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
-        <CartaoEmpresa empresa={e} />
-        <Folha className="flex flex-col">
-          <p className="rotulo-secao">Seu escritório</p>
-          <p className="mt-2 font-titulo text-[20px] font-bold leading-tight tracking-tight">{escritorio.data?.nome ?? conta?.nome}</p>
-          <div className="mt-auto flex flex-wrap gap-2 pt-5">
-            {whatsapp && (
-              <Button asChild size="sm" className="gap-1.5">
-                <a href={whatsapp} target="_blank" rel="noopener noreferrer">
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                  WhatsApp {formatarTelefone(telefone)}
-                </a>
-              </Button>
-            )}
-            {escritorio.data?.email && (
-              <Button asChild size="sm" variant="outline" className="gap-1.5">
-                <a href={`mailto:${escritorio.data.email}`}>
-                  <Mail className="h-4 w-4" aria-hidden="true" />
-                  E-mail
-                </a>
-              </Button>
-            )}
-          </div>
-        </Folha>
-      </div>
-
-      <section aria-labelledby="titulo-empresa-numeros">
-        <h2 id="titulo-empresa-numeros" className="rotulo-secao mb-3 px-1">
-          Sua empresa
-        </h2>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <Indicador rotulo="Certificado digital" destaque={e.certificado && !e.certificado.vencido ? "ok" : "alerta"}>
-            {e.certificado ? (
-              <>
-                <p className="num font-titulo text-[26px] font-bold leading-none tracking-tight">{formatarData(e.certificado.validoAte)}</p>
-                <p className="mt-2 text-[13px] text-muted-foreground">
-                  {e.certificado.vencido ? "Vencido" : `Válido por mais ${plural(e.certificado.diasParaVencer, "dia", "dias")}`}
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="font-titulo text-[22px] font-bold leading-none tracking-tight">Não enviado</p>
-                <p className="mt-2 text-[13px] text-muted-foreground">O escritório envia o certificado A1.</p>
-              </>
-            )}
-          </Indicador>
-          <Indicador rotulo="Regime">
-            <p className="font-titulo text-[22px] font-bold leading-none tracking-tight">Simples Nacional</p>
-            <p className="mt-2 text-[13px] text-muted-foreground">{e.anexoSimples ? `Anexo ${e.anexoSimples}` : "Anexo ainda não informado"}</p>
-          </Indicador>
-          <Indicador rotulo="Atividade padrão">
-            {padrao ? (
-              <>
-                <p className="line-clamp-2 font-titulo text-[17px] font-bold leading-tight tracking-tight">{padrao.descricao}</p>
-                <p className="ident mt-2 text-[12px] text-muted-foreground">
-                  cTribNac {padrao.codigoTributacaoNacional} · item {padrao.itemListaServico}
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="font-titulo text-[22px] font-bold leading-none tracking-tight">Nenhuma</p>
-                <p className="mt-2 text-[13px] text-muted-foreground">O escritório cadastra o serviço.</p>
-              </>
-            )}
-          </Indicador>
+      {resumo.data && (
+        <div className="grid gap-3.5 lg:grid-cols-2">
+          <BarrasFaturamento historico={resumo.data.historico} titulo="Faturamento da empresa" subtitulo="Notas autorizadas nos últimos 6 meses" />
+          <LimiteSimples empresa={e.nomeExibicao} receita12Meses={resumo.data.receita12Meses} limite={resumo.data.limiteSimples} />
         </div>
-      </section>
-    </div>
+      )}
+
+      {resumo.data?.das && (
+        <Folha>
+          <h2 className="mb-4 text-[15px] font-semibold">DAS estimado de {mesPorExtenso(resumo.data.competencia)}</h2>
+          <DasDoMes das={resumo.data.das} />
+        </Folha>
+      )}
+
+      <ParaFazerAgora resumo={plural(pendentes, "item", "itens")}>
+        <PendenciasAgendamento agendamentos={agendamentos} />
+        {e.pendencias.map((p) => (
+          <ItemParaFazer
+            key={p.codigo}
+            icone={ShieldAlert}
+            titulo={p.mensagem}
+            detalhe="Com o seu escritório: ele configura a empresa para emitir."
+            acao={whatsapp ? { rotulo: "Falar com o escritório", href: whatsapp, externo: true } : undefined}
+          />
+        ))}
+        {certificadoVencendo(e) && e.certificado && (
+          <ItemParaFazer
+            icone={KeyRound}
+            titulo={`Certificado digital vence em ${plural(e.certificado.diasParaVencer, "dia", "dias")}`}
+            detalhe={`Válido até ${formatarData(e.certificado.validoAte)}. Renove com a certificadora e mande o novo arquivo ao escritório.`}
+            acao={whatsapp ? { rotulo: "Avisar o escritório", href: whatsapp, externo: true } : undefined}
+          />
+        )}
+        {cobrarDuasEtapas && (
+          <ItemParaFazer icone={ShieldCheck} titulo="Ative a verificação em duas etapas" detalhe="Protege o acesso às notas e ao certificado da empresa." acao={{ rotulo: "Ativar", href: "/seguranca" }} />
+        )}
+        {pendentes === 0 && <TudoEmDia texto="Nada pendente. A empresa está pronta para emitir." />}
+      </ParaFazerAgora>
+
+      <AtividadeRecente contaId={contaId} notas={ultimas.data?.payload ?? []} empresaId={e.id} />
+    </>
   );
+
+  const lateral = (
+    <>
+      <EmpresaEmFoco empresa={e} resumo={resumo.data} proximos={proximosDa(e, guias.data ?? [])} />
+      <div className="rounded-2xl border bg-card p-5">
+        <p className="text-[12.5px] text-muted-foreground">Seu escritório</p>
+        <p className="mt-1 text-[17px] font-semibold leading-tight">{escritorio.data?.nome ?? conta?.nome}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {whatsapp && (
+            <Button asChild size="sm" className="h-9 gap-1.5">
+              <a href={whatsapp} target="_blank" rel="noopener noreferrer">
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                WhatsApp {formatarTelefone(telefone)}
+              </a>
+            </Button>
+          )}
+          {escritorio.data?.email && (
+            <Button asChild size="sm" variant="outline" className="h-9 gap-1.5">
+              <a href={`mailto:${escritorio.data.email}`}>
+                <Mail className="h-4 w-4" aria-hidden="true" />
+                E-mail
+              </a>
+            </Button>
+          )}
+        </div>
+      </div>
+    </>
+  );
+
+  return <Colunas principal={principal} lateral={lateral} />;
 }
 
-/** A empresa em foco: identificação, copiar CNPJ e o carimbo do estado. */
-function CartaoEmpresa({ empresa: e }: { empresa: Empresa }) {
-  const { toast } = useToast();
-
-  const copiarCnpj = async () => {
-    try {
-      await navigator.clipboard.writeText(formatarCnpj(e.cnpj));
-      toast({ title: "CNPJ copiado" });
-    } catch {
-      toast({ title: "Não foi possível copiar", variant: "destructive" });
-    }
-  };
+function IndicadoresCliente({ resumo, guiasAPagar }: { resumo: ResumoEmpresa; guiasAPagar: number }) {
+  const anterior = mesAnteriorDe(resumo.competencia);
+  const delta = variacao(resumo.mes.faturamento, resumo.mesAnterior.faturamento);
 
   return (
-    <Folha>
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-        <dl className="min-w-0 space-y-4">
-          <div>
-            <dt className="rotulo-secao">Razão social</dt>
-            <dd className="mt-1.5 font-titulo text-[20px] font-bold leading-tight tracking-tight">{e.razaoSocial}</dd>
-          </div>
-          <div>
-            <dt className="rotulo-secao">CNPJ</dt>
-            <dd className="mt-1 flex flex-wrap items-center gap-2">
-              <span className="ident text-[15px]">{formatarCnpj(e.cnpj)}</span>
-              <Button type="button" variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-[13px]" onClick={() => void copiarCnpj()}>
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                Copiar CNPJ
-              </Button>
-            </dd>
-          </div>
-        </dl>
-        <div className="shrink-0 sm:pt-1">
-          {e.podeEmitir ? (
-            <Carimbo texto="Pronta para emitir" tinta="verde" giro={-6} animado />
-          ) : (
-            <Carimbo texto="Em configuração" tinta="ambar" giro={-6} detalhe={`falta ${e.pendencias.length}`} />
-          )}
-        </div>
+    <section aria-labelledby="titulo-visao" className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="titulo-visao" className="text-[16px] font-semibold">Visão geral</h2>
+        <span className="rounded-[10px] border px-3 py-1.5 text-[13px] capitalize">{mesPorExtenso(resumo.competencia)}</span>
       </div>
-      <div className="mt-6 border-t border-dashed pt-5">
-        <RequisitosEmpresa empresa={e} />
+      <div className="grid gap-3.5 sm:grid-cols-3">
+        <CartaoIndicador
+          titulo="Faturamento do mês"
+          icone={CircleDollarSign}
+          cor="verde"
+          valor={valorCompacto(resumo.mes.faturamento)}
+          destaque={percentual(delta)}
+          complemento={delta === null ? (resumo.mes.notas === 0 ? "Sem movimento no mês" : "Sem base no mês anterior") : `em relação a ${anterior}`}
+        />
+        <CartaoIndicador
+          titulo="Notas autorizadas"
+          icone={FileCheck2}
+          cor="azul"
+          valor={resumo.mes.notas}
+          destaque={diferenca(resumo.mes.notas, resumo.mesAnterior.notas)}
+          complemento={`em relação a ${anterior}`}
+        />
+        <CartaoIndicador titulo="Guias a pagar" icone={Receipt} cor="laranja" valor={guiasAPagar} complemento="Atrasadas e as que vencem em 30 dias" />
       </div>
-    </Folha>
+    </section>
   );
 }
 
 /* ------------------------------------------------------------------ Peças */
 
-function Folha({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cn("rounded-2xl border bg-card p-6 shadow-folha lg:p-7", className)}>{children}</section>;
-}
-
-function AcoesRapidas({ children }: { children: ReactNode }) {
-  return (
-    <nav aria-label="Ações rápidas" className="flex flex-wrap gap-2">
-      {children}
-    </nav>
-  );
-}
-
-interface AcaoRapidaProps {
-  href?: string;
-  icone: typeof Building2;
-  rotulo: string;
-  destaque?: boolean;
-  desabilitada?: boolean;
-  etiqueta?: string;
-}
-
-function AcaoRapida({ href, icone: Icone, rotulo, destaque = false, desabilitada = false, etiqueta }: AcaoRapidaProps) {
-  const classes = cn(
-    "flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-semibold transition-colors",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-    destaque ? "border-primary bg-primary text-primary-foreground" : "bg-card text-foreground hover:border-primary/40 hover:bg-accent/50",
-    desabilitada && "cursor-not-allowed opacity-70",
-  );
-  const miolo = (
-    <>
-      <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-lg", destaque ? "bg-white/15" : "bg-secondary text-secondary-foreground")}>
-        <Icone className="h-4 w-4" aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1 leading-tight">
-        {rotulo}
-        {etiqueta && <span className={cn("mt-0.5 block font-mono text-[10px] font-medium uppercase tracking-[0.1em]", destaque ? "text-primary-foreground/80" : "text-muted-foreground")}>{etiqueta}</span>}
-      </span>
-    </>
-  );
-
-  if (desabilitada || !href) {
-    return (
-      <span className={classes} aria-disabled="true">
-        {miolo}
-      </span>
-    );
-  }
-
-  return (
-    <Link to={href} className={classes}>
-      {miolo}
-    </Link>
-  );
+function Folha({ children }: { children: ReactNode }) {
+  return <section className="rounded-2xl border bg-card p-6">{children}</section>;
 }
 
 function PendenciasAgendamento({ agendamentos }: { agendamentos: AgendamentoNota[] }) {
@@ -523,22 +555,17 @@ function PendenciasAgendamento({ agendamentos }: { agendamentos: AgendamentoNota
       icone={CalendarDays}
       titulo={`Agendamento com falha de emissão · ${agenda.empresaNome}`}
       detalhe={agenda.falha ?? ""}
-      acao={{
-        rotulo: "Ver agendamentos",
-        href: `/agendamentos?empresa=${agenda.empresaId}`,
-      }}
+      acao={{ rotulo: "Ver agendamentos", href: `/agendamentos?empresa=${agenda.empresaId}` }}
     />
   ));
 }
 
 function ParaFazerAgora({ resumo, children }: { resumo: string; children: ReactNode }) {
   return (
-    <section aria-labelledby="titulo-para-fazer" className="min-w-0 rounded-xl border bg-card">
-      <div className="flex items-baseline justify-between gap-3 border-b px-4 py-4 sm:px-5">
-        <h2 id="titulo-para-fazer" className="font-titulo text-lg font-semibold tracking-tight">
-          Para fazer agora
-        </h2>
-        <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">{resumo}</span>
+    <section aria-labelledby="titulo-para-fazer" className="min-w-0 overflow-hidden rounded-2xl border bg-card">
+      <div className="flex items-center justify-between gap-3 border-b px-5 py-4">
+        <h2 id="titulo-para-fazer" className="text-[16px] font-semibold">Para fazer agora</h2>
+        <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground-strong">{resumo}</span>
       </div>
       <ul className="divide-y">{children}</ul>
     </section>
@@ -549,23 +576,21 @@ interface ItemParaFazerProps {
   icone: typeof Building2;
   titulo: string;
   detalhe: string;
-  extra?: ReactNode;
   acao?: { rotulo: string; href: string; externo?: boolean };
 }
 
-function ItemParaFazer({ icone: Icone, titulo, detalhe, extra, acao }: ItemParaFazerProps) {
+function ItemParaFazer({ icone: Icone, titulo, detalhe, acao }: ItemParaFazerProps) {
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-warning/10 text-warning-texto">
-        <Icone className="h-5 w-5" aria-hidden="true" />
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border bg-background text-warning-texto">
+        <Icone className="h-[18px] w-[18px]" aria-hidden="true" />
       </span>
-      <div className="min-w-0 flex-1 basis-36">
-        <p className="font-semibold">{titulo}</p>
+      <div className="min-w-0 flex-1 basis-40">
+        <p className="font-medium">{titulo}</p>
         <p className="mt-0.5 text-[13px] text-muted-foreground">{detalhe}</p>
       </div>
-      {extra && <div className="max-sm:pl-14">{extra}</div>}
       {acao && (
-        <Button asChild variant="outline" size="sm" className="shrink-0 gap-1.5 rounded-lg max-sm:ml-11">
+        <Button asChild variant="outline" size="sm" className="h-9 shrink-0 gap-1.5 max-sm:ml-12">
           {acao.externo ? (
             <a href={acao.href} target="_blank" rel="noopener noreferrer">
               {acao.rotulo}
@@ -584,24 +609,9 @@ function ItemParaFazer({ icone: Icone, titulo, detalhe, extra, acao }: ItemParaF
 
 function TudoEmDia({ texto }: { texto: string }) {
   return (
-    <li className="flex items-center gap-4 px-6 py-6 lg:px-7">
-      <BadgeCheck className="size-6 shrink-0 text-success-texto" aria-label="Tudo em dia" />
+    <li className="flex items-center gap-3 px-5 py-5">
+      <BadgeCheck className="size-6 shrink-0 text-success-texto" aria-hidden="true" />
       <p className="text-[14px] text-muted-foreground">{texto}</p>
     </li>
-  );
-}
-
-function Indicador({ rotulo, destaque, children }: { rotulo: string; destaque?: "ok" | "alerta"; children: ReactNode }) {
-  return (
-    <div
-      className={cn(
-        "rounded-2xl border bg-card p-5 shadow-suave",
-        destaque === "alerta" && "border-warning/40",
-        destaque === "ok" && "border-success/30",
-      )}
-    >
-      <p className="rotulo-secao mb-3">{rotulo}</p>
-      {children}
-    </div>
   );
 }
