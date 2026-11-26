@@ -12,6 +12,7 @@ use App\Models\Empresa;
 use App\Models\Guia;
 use App\Models\NotaFiscal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Concerns\CriaContas;
@@ -139,6 +140,25 @@ class PrepararE2eTest extends TestCase
         $this->artisan('e2e:preparar')->expectsOutputToContain('emissor de NFS-e não é o simulado')->assertFailed();
 
         $this->assertModelExists($daSuite);
+    }
+
+    #[Test]
+    public function zera_os_codigos_errados_do_dono_demo_e_so_dele(): void
+    {
+        $this->app['env'] = 'local';
+        $dono = $this->criarUsuario(PapelEnum::DONO, atributos: ['email' => 'dono@demo.local']);
+        $dono->conta->forceFill(['demo' => true])->save();
+        $outro = $this->criarUsuario(PapelEnum::DONO);
+        foreach ([$dono, $outro] as $u) {
+            for ($i = 0; $i < 10; $i++) {
+                RateLimiter::hit("duas-etapas:{$u->id}", 900);
+            }
+        }
+
+        $this->artisan('e2e:preparar')->assertSuccessful();
+
+        $this->assertFalse(RateLimiter::tooManyAttempts("duas-etapas:{$dono->id}", 10));
+        $this->assertTrue(RateLimiter::tooManyAttempts("duas-etapas:{$outro->id}", 10));
     }
 
     #[Test]

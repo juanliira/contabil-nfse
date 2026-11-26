@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Midia\MidiaService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -95,12 +96,18 @@ class PrepararE2eCommand extends Command
             Empresa::query()->withoutGlobalScopes()->whereIn('conta_id', $contasDemo)->where('razao_social', 'like', 'E2E %')->delete();
             DB::table('textos_descricao')->whereIn('conta_id', $contasDemo)->where('titulo', 'like', 'E2E %')->delete();
 
-            $daDemo()->where('email', 'dono@demo.local')->first()?->forceFill([
+            $dono = $daDemo()->where('email', 'dono@demo.local')->first();
+            $dono?->forceFill([
                 'totp_segredo' => self::SEGREDO_TOTP_DEMO,
                 'totp_confirmado_em' => now(),
                 'totp_ultimo_passo' => null,
                 'codigos_recuperacao' => [],
             ])->saveQuietly();
+            // Uma rodada que falhou no meio pode ter somado códigos errados; a próxima começa do zero
+            // (mesma chave do LoginService). Só o dono da conta demo local.
+            if ($dono !== null) {
+                RateLimiter::clear("duas-etapas:{$dono->id}");
+            }
 
             $daDemo()->where('email', 'equipe@demo.local')->first()?->forceFill([
                 'totp_segredo' => null,

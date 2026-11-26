@@ -1,4 +1,6 @@
 import { createHmac } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 
 export const API = process.env.E2E_API_URL ?? "http://localhost:8084";
@@ -30,16 +32,31 @@ export function codigoTotp(segredo: string, passo = Math.floor(Date.now() / 1000
 }
 
 // A API não aceita o mesmo passo duas vezes: cada login da suíte usa um passo novo
-// (a janela aceita o seguinte); se esgotar, espera o próximo.
-let ultimoPasso = 0;
+// (a janela aceita o seguinte); se esgotar, espera o próximo. O último passo fica em
+// arquivo: depois de uma falha o Playwright troca o processo, e uma variável em memória
+// voltaria a zero, repetindo código já usado (e somando erros até bloquear o dono).
+const ARQUIVO_PASSO = path.resolve(process.cwd(), "e2e/.tmp/ultimo-passo-totp");
 const passoAtual = () => Math.floor(Date.now() / 1000 / 30);
 
+function lerUltimoPasso(): number {
+  try {
+    return Number(readFileSync(ARQUIVO_PASSO, "utf8")) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function gravarUltimoPasso(passo: number) {
+  mkdirSync(path.dirname(ARQUIVO_PASSO), { recursive: true });
+  writeFileSync(ARQUIVO_PASSO, String(passo));
+}
+
 export async function proximoCodigo(segredo: string): Promise<string> {
-  const passo = Math.max(passoAtual(), ultimoPasso + 1);
+  const passo = Math.max(passoAtual(), lerUltimoPasso() + 1);
   // A API aceita até um passo à frente; além disso, espera a virada do relógio.
   const espera = (passo - 1) * 30_000 - Date.now();
   if (espera > 0) await new Promise((r) => setTimeout(r, espera + 500));
-  ultimoPasso = passo;
+  gravarUltimoPasso(passo);
   return codigoTotp(segredo, passo);
 }
 
@@ -62,7 +79,7 @@ export async function entrar(page: Page, email: string, segredo?: string) {
     // Relógio do contêiner alguns segundos fora do Mac pode tirar o código da janela:
     // espera o próximo passo de 30 s e tenta uma vez mais.
     if (confirmacao.status() === 422) {
-      ultimoPasso = Math.max(ultimoPasso, passoAtual());
+      gravarUltimoPasso(Math.max(lerUltimoPasso(), passoAtual()));
       confirmacao = await confirmarCodigo(page, await proximoCodigo(segredo));
     }
     expect(confirmacao.status(), `código de ${email}: ${(await confirmacao.text()).slice(0, 200)}`).toBe(200);
