@@ -22,6 +22,7 @@ interface Props {
   recentes: TomadorRecente[];
   onEscolherRecente: (tomador: TomadorRecente) => void;
   erros: Partial<Record<"documento" | "nome" | "email", string>>;
+  consultaCnpj?: "buscando" | "indisponivel";
 }
 
 const TIPOS: { valor: TipoTomadorTela; rotulo: string; icone: typeof Building2 }[] = [
@@ -31,7 +32,7 @@ const TIPOS: { valor: TipoTomadorTela; rotulo: string; icone: typeof Building2 }
 ];
 
 /** Para quem é a nota: atalhos dos tomadores recentes, tipo e documento (M4). */
-export function SeletorTomador({ valor, onChange, recentes, onEscolherRecente, erros }: Props) {
+export function SeletorTomador({ valor, onChange, recentes, onEscolherRecente, erros, consultaCnpj }: Props) {
   const mudar = (parcial: Partial<TomadorTela>) => onChange({ ...valor, ...parcial });
   const mascara = valor.tipo === "cpf" ? formatarCpf : formatarCnpj;
 
@@ -115,6 +116,11 @@ export function SeletorTomador({ valor, onChange, recentes, onEscolherRecente, e
               className="h-11"
             />
             <CampoErro id="erro-tomador-nome" mensagem={erros.nome} />
+            {consultaCnpj && (
+              <p role="status" className="text-[12px] text-muted-foreground">
+                {consultaCnpj === "buscando" ? "Buscando razão social…" : "Não foi possível consultar o CNPJ. Preencha a razão social manualmente."}
+              </p>
+            )}
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="tomador-email">

@@ -222,6 +222,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
                     ->middleware('permissao:'.P::GUIAS_PAGAR->value);
                 Route::delete('/guias/{guiaId}', [GuiaController::class, 'destroy'])->whereNumber('guiaId')
                     ->middleware('permissao:'.P::GUIAS_GERENCIAR->value);
+                Route::get('/tomadores/consulta-cnpj/{cnpj}', [NotaFiscalController::class, 'consultarCnpjTomador'])->where('cnpj', '[0-9]{14}')
+                    ->middleware(['permissao:'.P::NOTAS_EMITIR->value, 'throttle:20,1']);
                 Route::get('/tomadores', [NotaFiscalController::class, 'tomadores'])
                     ->middleware('permissao:'.P::NOTAS_EMITIR->value);
             });

@@ -25,7 +25,8 @@ import { useEmpresaAtual } from "@/contexts/EmpresaAtualContext";
 import { useErroApi } from "@/hooks/useErroApi";
 import { decimalParaTexto, paraDecimal } from "@/lib/moeda";
 import { novaReferencia } from "@/lib/notas";
-import { ENDERECO_VAZIO, montarPedido, type EnderecoTela, type ErrosFormulario, type FormularioNota } from "@/lib/pedidoNota";
+import { ENDERECO_VAZIO, montarPedido, type EnderecoTela, type FormularioNota } from "@/lib/pedidoNota";
+import { cnpjValido } from "@/lib/validations";
 import { queryKeys } from "@/lib/queryKeys";
 import { empresaService } from "@/services/empresaService";
 import { agendamentoNotaService } from "@/services/agendamentoNotaService";
@@ -173,13 +174,34 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
   // Uma referência por abertura da tela (RN3): repetir o envio devolve a mesma nota.
   const [referencia] = useState(novaReferencia);
   const [form, setForm] = useState<FormularioNota>(() => formularioInicial(empresa.municipioIbge ?? ""));
-  const [erros, setErros] = useState<ErrosFormulario>({});
+  const [tentouEnviar, setTentouEnviar] = useState(false);
   const [avancado, setAvancado] = useState(false);
   const [motivoSubst, setMotivoSubst] = useState({ codigoMotivo: "99", motivo: "" });
 
   const atividades = useQuery({ queryKey: queryKeys.empresas.atividades(contaId, empresa.id), queryFn: () => empresaService.listarAtividades(contaId, empresa.id) });
   const textos = useQuery({ queryKey: queryKeys.empresas.textos(contaId, empresa.id), queryFn: () => empresaService.listarTextos(contaId, empresa.id) });
   const recentes = useQuery({ queryKey: queryKeys.notas.tomadores(contaId, empresa.id), queryFn: () => notaService.tomadores(contaId, empresa.id) });
+  const cnpjTomador = form.tomador.tipo === "cnpj" ? form.tomador.documento : "";
+  const precisaConsultarCnpj = cnpjValido(cnpjTomador) && form.tomador.nome.trim() === "";
+  const consultaCnpj = useQuery({
+    queryKey: queryKeys.notas.cnpjTomador(contaId, empresa.id, cnpjTomador),
+    queryFn: ({ signal }) => notaService.consultarCnpjTomador(contaId, empresa.id, cnpjTomador, signal),
+    enabled: precisaConsultarCnpj,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
+  useEffect(() => {
+    const nome = consultaCnpj.data;
+    if (!nome) return;
+
+    setForm((atual) => {
+      const { tomador } = atual;
+      if (tomador.tipo !== "cnpj" || tomador.documento !== cnpjTomador || tomador.nome.trim() !== "") return atual;
+      return { ...atual, tomador: { ...tomador, nome } };
+    });
+  }, [cnpjTomador, consultaCnpj.data]);
+
   const origem = useQuery({
     queryKey: queryKeys.notas.detalhe(contaId, origemId ?? 0),
     queryFn: () => notaService.buscar(contaId, empresa.id, origemId ?? 0),
@@ -210,14 +232,16 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
     }));
   };
 
+  const validacao = montarPedido({
+    ...form,
+    atividadeId: atividade?.id ?? null,
+    obraEndereco: { ...form.obraEndereco, municipioIbge: form.municipioPrestacaoIbge },
+  }, referencia, { exigeObra: atividade?.exigeObra ?? false });
+  const erros = tentouEnviar ? validacao.erros : {};
+
   const emitir = useMutation({
     mutationFn: async () => {
-      const { pedido, erros: encontrados } = montarPedido({
-        ...form,
-        atividadeId: atividade?.id ?? null,
-        obraEndereco: { ...form.obraEndereco, municipioIbge: form.municipioPrestacaoIbge },
-      }, referencia, { exigeObra: atividade?.exigeObra ?? false });
-      setErros(encontrados);
+      const { pedido } = validacao;
       if (!pedido) throw new Error("FORMULARIO_INVALIDO");
       if (substituindo && origemId !== null) {
         return { nota: await executar(() => notaService.substituir(contaId, empresa.id, origemId, { ...pedido, ...motivoSubst, motivo: motivoSubst.motivo.trim() })) };
@@ -272,7 +296,9 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (!emitir.isPending) emitir.mutate();
+          if (emitir.isPending) return;
+          setTentouEnviar(true);
+          emitir.mutate();
         }}
       >
         {!substituindo && (
@@ -307,7 +333,11 @@ function FormularioEmissao({ contaId, empresa }: { contaId: string; empresa: Emp
         <section className="rounded-2xl border bg-card p-5 shadow-folha sm:p-6">
           <SeletorTomador
             valor={form.tomador}
-            onChange={(tomador: TomadorTela) => mudar({ tomador })}
+            onChange={(tomador: TomadorTela) => {
+              const mudouCnpj = cnpjValido(cnpjTomador) && tomador.documento !== cnpjTomador;
+              mudar({ tomador: mudouCnpj ? { ...tomador, nome: "" } : tomador });
+            }}
+            consultaCnpj={precisaConsultarCnpj ? (consultaCnpj.isFetching ? "buscando" : consultaCnpj.isError ? "indisponivel" : undefined) : undefined}
             recentes={recentes.data ?? []}
             onEscolherRecente={escolherRecente}
             erros={erros}

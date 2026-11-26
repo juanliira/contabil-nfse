@@ -51,6 +51,7 @@ export const queryKeys = {
     lista: (contaId: string, filtros: FiltrosNotas) => ["conta", contaId, "notas", "lista", filtros] as const,
     detalhe: (contaId: string, id: number) => ["conta", contaId, "notas", "detalhe", id] as const,
     estimativa: (contaId: string, empresaId: number, valor: string) => ["conta", contaId, "notas", "estimativa", empresaId, valor] as const,
+    cnpjTomador: (contaId: string, empresaId: number, cnpj: string) => ["conta", contaId, "notas", "cnpjTomador", empresaId, cnpj] as const,
     tomadores: (contaId: string, empresaId: number) => ["conta", contaId, "notas", "tomadores", empresaId] as const,
     resumoEmpresa: (contaId: string, empresaId: number) => ["conta", contaId, "notas", "resumo", "empresa", empresaId] as const,
     resumoCarteira: (contaId: string) => ["conta", contaId, "notas", "resumo", "carteira"] as const,

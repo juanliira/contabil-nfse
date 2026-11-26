@@ -154,6 +154,18 @@ class NotaFiscalController extends Controller
         return ApiResponseFactory::success(dados: EstimativaResource::make($estimativa), mensagem: 'Imposto estimado.');
     }
 
+    public function consultarCnpjTomador(Request $request, string $contaExternalId, int $empresaId, string $cnpj): JsonResponse
+    {
+        $this->empresaService->buscar($request->user(), $empresaId);
+        $dados = $this->empresaService->consultarCnpj($cnpj);
+
+        if ($dados === null || trim($dados->razaoSocial) === '') {
+            return ApiResponseFactory::notFound('Razão social não encontrada.', 'CNPJ_NAO_ENCONTRADO');
+        }
+
+        return ApiResponseFactory::success(dados: ['razaoSocial' => $dados->razaoSocial], mensagem: 'Razão social do tomador.');
+    }
+
     public function tomadores(Request $request, string $contaExternalId, int $empresaId): JsonResponse
     {
         $empresa = $this->empresaService->buscar($request->user(), $empresaId);

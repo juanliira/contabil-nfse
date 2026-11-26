@@ -201,6 +201,23 @@ class EmpresaTest extends TestCase
     }
 
     #[Test]
+    public function consulta_de_tomador_retorna_so_a_razao_social_para_cliente_vinculado(): void
+    {
+        $dono = $this->criarUsuario(PapelEnum::DONO);
+        $cliente = $this->criarUsuario(PapelEnum::CLIENTE, $dono->conta);
+        $empresa = $this->criarEmpresa($dono, cliente: $cliente);
+        $url = $this->urlEmpresa($empresa, '/tomadores/consulta-cnpj/11222333000181');
+
+        Sanctum::actingAs($cliente);
+        $this->getJson($url)->assertOk()->assertJsonPath('payload', ['razaoSocial' => 'EMPRESA FICTICIA LTDA']);
+        $this->getJson($this->urlEmpresa($empresa, '/tomadores/consulta-cnpj/11222333000000'))
+            ->assertNotFound()->assertJsonPath('erro.codigo', 'CNPJ_NAO_ENCONTRADO');
+
+        Sanctum::actingAs($this->criarUsuario(PapelEnum::CLIENTE, $dono->conta));
+        $this->getJson($url)->assertNotFound();
+    }
+
+    #[Test]
     public function numero_da_dps_nao_muda_pelo_formulario(): void
     {
         $dono = $this->criarUsuario(PapelEnum::DONO);

@@ -44,8 +44,11 @@ test("cliente emite a nota em três campos, vê autorizada e baixa o PDF", async
   await page.getByRole("link", { name: "Emitir nota" }).first().click();
   await expect(page.getByRole("heading", { name: "Emitir nota fiscal" })).toBeVisible();
 
+  await page.route("**/tomadores/consulta-cnpj/11444777000161", (route) =>
+    route.fulfill({ json: { sucesso: true, payload: { razaoSocial: "CLIENTE E2E EXEMPLO S.A." } } }),
+  );
   await page.getByLabel("CNPJ").fill("11.444.777/0001-61");
-  await page.getByLabel("Razão social").fill("CLIENTE E2E EXEMPLO S.A.");
+  await expect(page.getByLabel("Razão social")).toHaveValue("CLIENTE E2E EXEMPLO S.A.");
   await page.getByLabel("Valor do serviço").fill("1.500,00");
   // Estimativa ao vivo (RN8): aparece enquanto o valor é digitado.
   await expect(page.getByText("Imposto estimado (Simples)")).toBeVisible();
@@ -77,6 +80,15 @@ test("formulário aponta o erro no campo antes de enviar", async ({ page }) => {
   await page.getByLabel("CNPJ").fill("11.111.111/1111-11");
   await page.getByRole("button", { name: "Emitir nota" }).click();
 
+  await expect(page.getByText("CNPJ inválido.")).toBeVisible();
+  const erroNome = page.getByText("Informe o nome do tomador.");
+  const razaoSocial = page.getByLabel("Razão social");
+  await expect(erroNome).toBeVisible();
+  await razaoSocial.fill("   ");
+  await expect(erroNome).toBeVisible();
+  await razaoSocial.fill("CLIENTE E2E EXEMPLO S.A.");
+  await expect(erroNome).toBeHidden();
+  await expect(razaoSocial).toHaveAttribute("aria-invalid", "false");
   await expect(page.getByText("CNPJ inválido.")).toBeVisible();
   await expect(page.getByText("Informe o valor do serviço.")).toBeVisible();
   await expect(page.getByText("Descreva o serviço.")).toBeVisible();

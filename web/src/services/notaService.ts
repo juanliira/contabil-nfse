@@ -133,6 +133,14 @@ class NotaService {
     }
   }
 
+  async consultarCnpjTomador(contaId: string, empresaId: number, cnpj: string, signal?: AbortSignal): Promise<string> {
+    const { data } = await api.get<RespostaApi<{ razaoSocial: string }>>(
+      `${daEmpresa(contaId, empresaId)}/tomadores/consulta-cnpj/${cnpj}`,
+      { signal },
+    );
+    return data.payload.razaoSocial;
+  }
+
   async tomadores(contaId: string, empresaId: number, busca?: string): Promise<TomadorRecente[]> {
     try {
       const { data } = await api.get<RespostaApi<TomadorRecente[]>>(`${daEmpresa(contaId, empresaId)}/tomadores`, { params: { busca } });
