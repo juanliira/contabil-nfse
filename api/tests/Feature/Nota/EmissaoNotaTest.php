@@ -579,6 +579,29 @@ class EmissaoNotaTest extends TestCase
     }
 
     #[Test]
+    public function zip_informa_documentos_ausentes_e_limite_excedido(): void
+    {
+        $id = $this->emitir($this->cliente)->assertCreated()->json('payload.id');
+        $this->emitir($this->cliente)->assertCreated();
+        NotaFiscal::query()->whereKey($id)->update(['xml_caminho' => null, 'pdf_caminho' => null]);
+        config(['nfse.zip_limite_notas' => 1]);
+        $hoje = now()->toDateString();
+
+        $resposta = $this->get($this->urlEmpresa($this->empresa, "/notas/zip?de={$hoje}&ate={$hoje}"))->assertOk();
+        $arquivo = sys_get_temp_dir().'/notas-'.bin2hex(random_bytes(4)).'.zip';
+        try {
+            file_put_contents($arquivo, $resposta->streamedContent());
+            $zip = new \PharData($arquivo, 0, null, \Phar::ZIP);
+            $pendencias = $zip['PENDENCIAS.txt']->getContent();
+            $this->assertStringContainsString('XML indisponível', $pendencias);
+            $this->assertStringContainsString('PDF indisponível', $pendencias);
+            $this->assertStringContainsString('excedeu o limite', $pendencias);
+        } finally {
+            unlink($arquivo);
+        }
+    }
+
+    #[Test]
     public function atividade_diz_quando_exige_obra(): void
     {
         $this->actingAs($this->cliente)->getJson($this->urlEmpresa($this->empresa, '/atividades'))->assertJsonPath('payload.0.exigeObra', false);

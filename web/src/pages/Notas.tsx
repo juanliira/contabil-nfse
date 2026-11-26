@@ -248,7 +248,7 @@ function ZipDialog({ contaId, empresaId, onFechar }: { contaId: string; empresaI
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Baixar notas do período</DialogTitle>
-          <DialogDescription>Um ZIP com o XML e o PDF de cada nota, separados por mês. Útil para mandar ao contador.</DialogDescription>
+          <DialogDescription>XMLs e PDFs disponíveis, organizados por mês. Confira o arquivo PENDENCIAS.txt se ele aparecer no ZIP.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">

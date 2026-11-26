@@ -52,7 +52,7 @@ class NotaFiscalRepository implements NotaFiscalRepositoryInterface
     public function comDocumentosNoPeriodo(Empresa $empresa, CarbonImmutable $de, CarbonImmutable $ate, int $limite): Collection
     {
         return $empresa->notas()
-            ->whereNotNull('xml_caminho')
+            ->whereIn('status', [StatusNotaEnum::AUTORIZADA, StatusNotaEnum::CANCELADA, StatusNotaEnum::SUBSTITUIDA])
             ->whereBetween('competencia', [$de->toDateString(), $ate->toDateString()])
             ->orderBy('competencia')->orderBy('id')
             ->limit($limite)

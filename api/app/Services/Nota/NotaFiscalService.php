@@ -129,17 +129,32 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
 
     public function escreverZip(Empresa $empresa, CarbonImmutable $de, CarbonImmutable $ate, $saida): void
     {
-        $zip = new ZipStream(outputStream: $saida, sendHttpHeaders: false, defaultEnableZeroHeader: true);
+        $zip = new ZipStream(outputStream: $saida, sendHttpHeaders: false, defaultEnableZeroHeader: false);
 
-        foreach ($this->notas->comDocumentosNoPeriodo($empresa, $de, $ate, (int) config('nfse.zip_limite_notas', 1000)) as $nota) {
-            $nome = $nota->competencia->format('Y-m').'/'.pathinfo($this->documentos->nomeArquivo($nota, 'x'), PATHINFO_FILENAME).'-'.$nota->status->value;
+        $limite = (int) config('nfse.zip_limite_notas', 1000);
+        $notas = $this->notas->comDocumentosNoPeriodo($empresa, $de, $ate, $limite + 1);
+        $pendencias = [];
+        if ($notas->count() > $limite) {
+            $pendencias[] = "O período excedeu o limite de {$limite} notas por ZIP. Exporte intervalos menores para obter as demais.";
+        }
+
+        foreach ($notas->take($limite) as $nota) {
+            $nome = $nota->competencia->format('Y-m').'/'.pathinfo($this->documentos->nomeArquivo($nota, 'x'), PATHINFO_FILENAME).'-'.$nota->status->value.'-'.$nota->id;
             if (($xml = $this->documentos->xml($nota)) !== null) {
                 $zip->addFile("{$nome}.xml", $xml);
+            } else {
+                $pendencias[] = "XML indisponível: {$nome}.xml";
             }
             // Só o PDF já guardado: gerar centenas aqui travaria a requisição.
             if ($nota->pdf_caminho !== null && ($pdf = Storage::disk(MidiaService::disco())->get($nota->pdf_caminho)) !== null) {
                 $zip->addFile("{$nome}.pdf", $pdf);
+            } else {
+                $pendencias[] = "PDF indisponível: {$nome}.pdf";
             }
+        }
+
+        if ($pendencias !== []) {
+            $zip->addFile('PENDENCIAS.txt', "Exportação parcial.\n\n".implode("\n", $pendencias)."\n");
         }
 
         $zip->finish();
