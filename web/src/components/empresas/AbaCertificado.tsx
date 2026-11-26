@@ -236,8 +236,22 @@ function EnviarCertificado({ contaId, empresaId, trocar, onEnviado }: EnviarProp
               type="file"
               accept=".pfx,.p12,application/x-pkcs12"
               onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
-              className="block w-full text-[14px] file:mr-3 file:rounded-md file:border file:bg-card file:px-3 file:py-1.5 file:text-[13px] file:font-medium"
+              hidden
             />
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => seletor.current?.click()}
+                aria-describedby="certificado-arquivo-selecionado"
+              >
+                Escolher arquivo
+              </Button>
+              <span id="certificado-arquivo-selecionado" role="status" className="min-w-0 break-all text-sm text-muted-foreground">
+                {arquivo?.name ?? "Nenhum arquivo escolhido"}
+              </span>
+            </div>
           </div>
           <CampoFormulario
             id="certificado-senha"
