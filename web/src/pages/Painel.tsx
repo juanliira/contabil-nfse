@@ -14,6 +14,7 @@ import {
   KeyRound,
   Mail,
   MessageCircle,
+  Receipt,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -23,9 +24,11 @@ import {
 } from "lucide-react";
 
 import { RequisitosEmpresa } from "@/components/empresas/RequisitosEmpresa";
+import { AtividadesRecentes } from "@/components/painel/AtividadesRecentes";
 import { IndicadorPainel } from "@/components/painel/IndicadorPainel";
 import { ResumoDoMes } from "@/components/painel/ResumoDoMes";
 import { UltimasNotas } from "@/components/painel/UltimasNotas";
+import { ListaGuias } from "@/components/guias/ListaGuias";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Carimbo } from "@/components/shared/Carimbo";
@@ -37,18 +40,21 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useEmpresaAtual } from "@/contexts/EmpresaAtualContext";
 import { useToast } from "@/hooks/use-toast";
 import { usePermissao } from "@/hooks/usePermissao";
-import { formatarData } from "@/lib/datas";
+import { diasAte, formatarData } from "@/lib/datas";
 import { primeiroNome, saudacao } from "@/lib/formatos";
-import { mesPorExtenso } from "@/lib/notas";
+import { competenciaCurta, mesPorExtenso } from "@/lib/notas";
 import { queryKeys } from "@/lib/queryKeys";
 import { cn } from "@/lib/utils";
 import { formatarCnpj, formatarTelefone } from "@/lib/validations";
 import { contaService } from "@/services/contaService";
 import { empresaService } from "@/services/empresaService";
+import { guiaService } from "@/services/guiaService";
 import { notaService } from "@/services/notaService";
 import type { AgendamentoNota, Empresa } from "@/types";
 
 const DIAS_ALERTA_CERTIFICADO = 30;
+/** §7.5: o cliente vê as guias que vencem nos próximos 30 dias. */
+const DIAS_GUIA_A_PAGAR = 30;
 
 function plural(n: number, um: string, varios: string): string {
   return `${n} ${n === 1 ? um : varios}`;
@@ -97,7 +103,14 @@ function PainelEscritorio() {
   });
   const r = resumo.data;
   const agendamentos = r?.agendamentosComFalha ?? [];
-  const notasComProblema = (r?.rejeitadas.length ?? 0) + (r?.incertasSemResposta.length ?? 0) + agendamentos.length;
+  const filtrosAtrasadas = { situacao: "atrasada" as const };
+  const atrasadas = useQuery({
+    queryKey: queryKeys.guias.lista(contaId, filtrosAtrasadas),
+    queryFn: () => guiaService.listar(contaId, filtrosAtrasadas),
+    enabled: contaId !== "" && can("guias.ver"),
+  });
+  const guiasAtrasadas = atrasadas.data ?? [];
+  const notasComProblema = (r?.rejeitadas.length ?? 0) + (r?.incertasSemResposta.length ?? 0) + agendamentos.length + guiasAtrasadas.length;
   const ativas = empresas.filter((e) => e.ativa);
   const prontas = ativas.filter((e) => e.podeEmitir).length;
   const atencao = ativas.filter(precisaAtencao);
@@ -147,6 +160,15 @@ function PainelEscritorio() {
             {r && <UltimasNotas notas={r.recentes} mostrarEmpresa />}
             <ParaFazerAgora resumo={plural(atencao.length + notasComProblema, "item", "itens")}>
               <PendenciasAgendamento agendamentos={agendamentos} />
+              {guiasAtrasadas.map((g) => (
+                <ItemParaFazer
+                  key={`guia-${g.id}`}
+                  icone={Receipt}
+                  titulo={`Guia atrasada: ${g.empresa?.nome ?? ""}`}
+                  detalhe={`${g.tipoRotulo} de ${competenciaCurta(`${g.competencia}-01`)}, venceu em ${formatarData(g.vencimento)}. Confira com o cliente se já foi paga.`}
+                  acao={{ rotulo: "Ver guias", href: `/guias?empresa=${g.empresa?.id}&situacao=atrasada` }}
+                />
+              ))}
               {r?.incertasSemResposta.map((n) => (
                 <ItemParaFazer
                   key={`incerta-${n.id}`}
@@ -185,6 +207,7 @@ function PainelEscritorio() {
             </ParaFazerAgora>
 
           </div>
+          <AtividadesRecentes contaId={contaId} />
         </>
       )}
     </div>
@@ -224,6 +247,15 @@ function PainelCliente() {
     enabled: contaId !== "" && e !== null,
   });
 
+  const filtrosGuias = { empresaId: e?.id };
+  const guias = useQuery({
+    queryKey: queryKeys.guias.lista(contaId, filtrosGuias),
+    queryFn: () => guiaService.listar(contaId, filtrosGuias),
+    enabled: contaId !== "" && e !== null && can("guias.ver"),
+  });
+  // §7.5: atrasadas e as que vencem em até 30 dias.
+  const guiasAPagar = (guias.data ?? []).filter((g) => g.situacao === "atrasada" || (g.situacao === "a_vencer" && diasAte(g.vencimento) <= DIAS_GUIA_A_PAGAR));
+
   if (!e) {
     return (
       <Folha>
@@ -259,6 +291,15 @@ function PainelCliente() {
         <AcaoRapida href={`${urlEmpresa}?aba=dados`} icone={Building2} rotulo="Dados da empresa" />
       </AcoesRapidas>
 
+      {guiasAPagar.length > 0 && (
+        <section aria-labelledby="titulo-guias-a-pagar" className="space-y-3">
+          <h2 id="titulo-guias-a-pagar" className="font-titulo text-[20px] font-bold tracking-tight">
+            Guias a pagar
+          </h2>
+          <ListaGuias contaId={contaId} guias={guiasAPagar} empresaId={e.id} />
+        </section>
+      )}
+
       {resumo.isError && <EstadoErro erro={resumo.error} onTentarNovamente={() => void resumo.refetch()} />}
       {resumo.data && <ResumoDoMes resumo={resumo.data} podeEmitir={e.podeEmitir && can("notas.emitir")} />}
 
@@ -291,10 +332,14 @@ function PainelCliente() {
               acao={{ rotulo: "Ativar", href: "/seguranca" }}
             />
           )}
-          {e.pendencias.length === 0 && agendamentos.length === 0 && !certificadoVencendo && !cobrarDuasEtapas && <TudoEmDia texto="Nada pendente. A empresa está pronta para emitir." />}
+          {e.pendencias.length === 0 && agendamentos.length === 0 && guiasAPagar.length === 0 && !certificadoVencendo && !cobrarDuasEtapas && (
+            <TudoEmDia texto="Nada pendente. A empresa está pronta para emitir." />
+          )}
         </ParaFazerAgora>
 
       </div>
+
+      <AtividadesRecentes contaId={contaId} empresaId={e.id} />
 
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <CartaoEmpresa empresa={e} />

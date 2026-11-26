@@ -55,7 +55,9 @@ export async function entrar(page: Page, email: string, segredo?: string) {
   // Falha logo com o status e o corpo (um 429 ou 419 apareceria como "tempo esgotado" e esconderia a causa).
   expect(resposta.status(), `login de ${email}: ${(await resposta.text()).slice(0, 200)}`).toBe(200);
 
-  if (segredo) {
+  const { payload } = await resposta.json();
+  if (payload?.duasEtapasPendente) {
+    if (!segredo) throw new Error(`O login de ${email} exige um código de duas etapas.`);
     let confirmacao = await confirmarCodigo(page, await proximoCodigo(segredo));
     // Relógio do contêiner alguns segundos fora do Mac pode tirar o código da janela:
     // espera o próximo passo de 30 s e tenta uma vez mais.

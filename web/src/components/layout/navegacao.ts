@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, FileText, History, LayoutDashboard, Settings, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import { Building2, CalendarDays, FileText, History, LayoutDashboard, Receipt, Settings, ShieldCheck, Users, Wallet, type LucideIcon } from "lucide-react";
 
 import type { RotaComPermissao } from "@/config/permissoesRotas";
 import type { TipoUsuario } from "@/types";
@@ -29,6 +29,8 @@ export const NAVEGACAO: GrupoNavegacao[] = [
       { nome: "Minha empresa", href: "/empresas", icone: Building2, noCelular: true, so: "cliente" },
       { nome: "Notas fiscais", href: "/notas", icone: FileText, noCelular: true },
       { nome: "Agendamentos", href: "/agendamentos", icone: CalendarDays },
+      { nome: "Guias", href: "/guias", icone: Receipt },
+      { nome: "Pró-labore", href: "/pro-labore", icone: Wallet, so: "cliente" },
     ],
   },
   {

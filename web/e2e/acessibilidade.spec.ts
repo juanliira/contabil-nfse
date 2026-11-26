@@ -65,6 +65,8 @@ test("telas principais sem violações de acessibilidade (tema claro e escuro)",
       await page.waitForLoadState("networkidle");
       await semViolacoes(page, `nota (${tema})`);
     }
+    await visitar(page, "/guias", "Guias");
+    await semViolacoes(page, `guias (${tema})`);
     await visitar(page, "/notas/emitir", /Emitir nota fiscal/);
     await semViolacoes(page, `emitir nota (${tema})`);
   }

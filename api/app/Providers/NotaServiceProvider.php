@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Repositories\Documento\Contracts\DocumentoRepositoryInterface;
+use App\Repositories\Documento\DocumentoRepository;
+use App\Repositories\Guia\Contracts\GuiaRepositoryInterface;
+use App\Repositories\Guia\GuiaRepository;
 use App\Repositories\Nota\Contracts\NotaFiscalRepositoryInterface;
 use App\Repositories\Nota\Contracts\TomadorRepositoryInterface;
 use App\Repositories\Nota\NotaFiscalRepository;
@@ -18,5 +22,7 @@ class NotaServiceProvider extends ServiceProvider
         NotaFiscalRepositoryInterface::class => NotaFiscalRepository::class,
         TomadorRepositoryInterface::class => TomadorRepository::class,
         NotaFiscalServiceInterface::class => NotaFiscalService::class,
+        GuiaRepositoryInterface::class => GuiaRepository::class,
+        DocumentoRepositoryInterface::class => DocumentoRepository::class,
     ];
 }

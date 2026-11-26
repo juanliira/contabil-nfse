@@ -14,6 +14,8 @@ import { EstadoErro } from "@/components/shared/EstadoErro";
 import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AbaDocumentos } from "@/components/documentos/AbaDocumentos";
+import { AbaGuias } from "@/components/guias/AbaGuias";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { useErroApi } from "@/hooks/useErroApi";
@@ -22,8 +24,8 @@ import { queryKeys } from "@/lib/queryKeys";
 import { formatarCnpj } from "@/lib/validations";
 import { empresaService, type DadosEmpresa } from "@/services/empresaService";
 
-type Aba = "dados" | "atividades" | "textos" | "certificado" | "clientes";
-const ABAS: Aba[] = ["dados", "atividades", "textos", "certificado", "clientes"];
+type Aba = "dados" | "atividades" | "textos" | "certificado" | "guias" | "documentos" | "clientes";
+const ABAS: Aba[] = ["dados", "atividades", "textos", "certificado", "guias", "documentos", "clientes"];
 
 /** Página da empresa com a configuração fiscal (ESPECIFICACAO T3 e T15). */
 export default function EmpresaDetalhe() {
@@ -38,7 +40,7 @@ export default function EmpresaDetalhe() {
   const mostrarErro = useErroApi();
   const { toast } = useToast();
 
-  const visiveis = ABAS.filter((a) => a !== "clientes" || gerencia);
+  const visiveis = ABAS.filter((a) => (a !== "clientes" || gerencia) && (a !== "guias" || can("guias.ver")) && (a !== "documentos" || can("documentos.ver")));
   const pedida = params.get("aba") as Aba | null;
   const aba: Aba = pedida && visiveis.includes(pedida) ? pedida : "dados";
 
@@ -145,6 +147,8 @@ export default function EmpresaDetalhe() {
           <TabsTrigger value="atividades">Atividades</TabsTrigger>
           <TabsTrigger value="textos">Textos</TabsTrigger>
           <TabsTrigger value="certificado">Certificado</TabsTrigger>
+          {can("guias.ver") && <TabsTrigger value="guias">Guias</TabsTrigger>}
+          {can("documentos.ver") && <TabsTrigger value="documentos">Documentos</TabsTrigger>}
           {gerencia && <TabsTrigger value="clientes">Clientes</TabsTrigger>}
         </TabsList>
 
@@ -169,6 +173,16 @@ export default function EmpresaDetalhe() {
         <TabsContent value="certificado">
           <AbaCertificado contaId={contaId} empresa={e} podeEnviar={can("certificado.gerenciar")} podeRevelar={can("certificado.revelar")} podeBaixar={can("certificado.baixar")} />
         </TabsContent>
+        {can("guias.ver") && (
+          <TabsContent value="guias">
+            <AbaGuias contaId={contaId} empresaId={e.id} />
+          </TabsContent>
+        )}
+        {can("documentos.ver") && (
+          <TabsContent value="documentos">
+            <AbaDocumentos contaId={contaId} empresaId={e.id} />
+          </TabsContent>
+        )}
         {gerencia && (
           <TabsContent value="clientes">
             <AbaClientes contaId={contaId} empresa={e} />

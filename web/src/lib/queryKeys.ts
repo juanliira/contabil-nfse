@@ -1,5 +1,7 @@
 import type { FiltrosAuditoria } from "@/services/auditoriaService";
+import type { FiltrosDocumentos } from "@/services/documentoService";
 import type { FiltrosEmpresas } from "@/services/empresaService";
+import type { FiltrosGuias } from "@/services/guiaService";
 import type { FiltrosNotas } from "@/services/notaService";
 import type { FiltrosUsuarios } from "@/services/usuarioService";
 
@@ -31,6 +33,18 @@ export const queryKeys = {
   catalogo: {
     busca: (contaId: string, termo: string) => ["conta", contaId, "catalogo", "busca", termo] as const,
     servico: (contaId: string, codigo: string) => ["conta", contaId, "catalogo", "servico", codigo] as const,
+  },
+  painel: {
+    todasAtividades: (contaId: string) => ["conta", contaId, "painel", "atividadesRecentes"] as const,
+    atividadesRecentes: (contaId: string, empresaId?: number) => ["conta", contaId, "painel", "atividadesRecentes", empresaId] as const,
+  },
+  guias: {
+    todos: (contaId: string) => ["conta", contaId, "guias"] as const,
+    lista: (contaId: string, filtros: FiltrosGuias) => ["conta", contaId, "guias", "lista", filtros] as const,
+  },
+  documentos: {
+    todos: (contaId: string, empresaId: number) => ["conta", contaId, "documentos", empresaId] as const,
+    lista: (contaId: string, empresaId: number, filtros: FiltrosDocumentos) => ["conta", contaId, "documentos", empresaId, filtros] as const,
   },
   notas: {
     todos: (contaId: string) => ["conta", contaId, "notas"] as const,

@@ -38,6 +38,13 @@ enum PermissoesEnum: string
     // Cancelar e substituir: com reautenticação (§4.1).
     case NOTAS_CANCELAR = 'notas.cancelar';
 
+    // Guias e documentos (Etapa 6, §7.5): o escritório sobe e exclui; todos veem; quem vê a guia marca como paga.
+    case GUIAS_VER = 'guias.ver';
+    case GUIAS_GERENCIAR = 'guias.gerenciar';
+    case GUIAS_PAGAR = 'guias.pagar';
+    case DOCUMENTOS_VER = 'documentos.ver';
+    case DOCUMENTOS_GERENCIAR = 'documentos.gerenciar';
+
     public function descricao(): string
     {
         return match ($this) {
@@ -55,6 +62,11 @@ enum PermissoesEnum: string
             self::NOTAS_VER => 'Ver notas fiscais e tomadores',
             self::NOTAS_EMITIR => 'Emitir notas fiscais',
             self::NOTAS_CANCELAR => 'Cancelar e substituir notas fiscais',
+            self::GUIAS_VER => 'Ver guias de imposto',
+            self::GUIAS_GERENCIAR => 'Subir e excluir guias de imposto',
+            self::GUIAS_PAGAR => 'Marcar guia como paga',
+            self::DOCUMENTOS_VER => 'Ver documentos e recibos de pró-labore',
+            self::DOCUMENTOS_GERENCIAR => 'Subir e excluir documentos e recibos de pró-labore',
         };
     }
 
@@ -86,6 +98,11 @@ enum PermissoesEnum: string
                 self::NOTAS_VER->value,
                 self::NOTAS_EMITIR->value,
                 self::NOTAS_CANCELAR->value,
+                self::GUIAS_VER->value,
+                self::GUIAS_GERENCIAR->value,
+                self::GUIAS_PAGAR->value,
+                self::DOCUMENTOS_VER->value,
+                self::DOCUMENTOS_GERENCIAR->value,
             ],
             PapelEnum::CLIENTE => [
                 self::EMPRESAS_VER->value,
@@ -93,6 +110,9 @@ enum PermissoesEnum: string
                 self::NOTAS_VER->value,
                 self::NOTAS_EMITIR->value,
                 self::NOTAS_CANCELAR->value,
+                self::GUIAS_VER->value,
+                self::GUIAS_PAGAR->value,
+                self::DOCUMENTOS_VER->value,
             ],
         };
     }

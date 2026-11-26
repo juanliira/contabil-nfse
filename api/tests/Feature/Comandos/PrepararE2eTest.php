@@ -6,7 +6,9 @@ namespace Tests\Feature\Comandos;
 
 use App\Enums\Permissao\PapelEnum;
 use App\Models\Certificado;
+use App\Models\Documento;
 use App\Models\Empresa;
+use App\Models\Guia;
 use App\Models\NotaFiscal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -94,6 +96,33 @@ class PrepararE2eTest extends TestCase
         $this->assertFalse(Empresa::query()->withoutGlobalScopes()->whereKey($e2e->id)->exists());
         $this->assertTrue(NotaFiscal::query()->withoutGlobalScopes()->whereKey($real->id)->exists());
         Storage::disk('s3')->assertExists("contas/{$cadastradaAMao->conta_id}/empresas/{$cadastradaAMao->id}/notas/{$real->id}/nfse.xml");
+    }
+
+    #[Test]
+    public function limpa_guias_e_documentos_da_suite_e_nunca_os_de_empresa_cadastrada_a_mao(): void
+    {
+        Storage::fake('s3');
+        $this->app['env'] = 'local';
+        $dono = $this->criarUsuario(PapelEnum::DONO);
+        $dono->conta->forceFill(['demo' => true])->save();
+        $daSuite = $this->criarEmpresa($dono, ['cnpj' => '11222333000181']);
+        $real = $this->criarEmpresa($dono, ['razao_social' => 'EMPRESA REAL LTDA']);
+        $guia = fn (Empresa $e) => Guia::query()->withoutGlobalScopes()->create(['conta_id' => $e->conta_id, 'empresa_id' => $e->id, 'tipo' => 'das', 'competencia' => '2026-10-01', 'vencimento' => '2026-11-20', 'valor' => '10.00', 'arquivo_caminho' => "g-{$e->id}.pdf"]);
+        $doc = fn (Empresa $e) => Documento::query()->withoutGlobalScopes()->create(['conta_id' => $e->conta_id, 'empresa_id' => $e->id, 'categoria' => 'outros', 'nome' => 'x', 'arquivo_caminho' => "d-{$e->id}.pdf", 'tipo_arquivo' => 'application/pdf', 'tamanho' => 1]);
+        foreach ([$daSuite, $real] as $e) {
+            Storage::disk('s3')->put("g-{$e->id}.pdf", '%PDF');
+            Storage::disk('s3')->put("d-{$e->id}.pdf", '%PDF');
+            $guia($e);
+            $doc($e);
+        }
+
+        $this->artisan('e2e:preparar')->assertSuccessful();
+
+        $this->assertSame(0, Guia::query()->withoutGlobalScopes()->where('empresa_id', $daSuite->id)->count());
+        $this->assertSame(0, Documento::query()->withoutGlobalScopes()->where('empresa_id', $daSuite->id)->count());
+        Storage::disk('s3')->assertMissing("g-{$daSuite->id}.pdf");
+        $this->assertSame(1, Guia::query()->withoutGlobalScopes()->where('empresa_id', $real->id)->count());
+        Storage::disk('s3')->assertExists("d-{$real->id}.pdf");
     }
 
     #[Test]

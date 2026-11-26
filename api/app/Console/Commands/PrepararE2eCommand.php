@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Models\Certificado;
+use App\Models\Documento;
 use App\Models\Empresa;
+use App\Models\Guia;
 use App\Models\NotaFiscal;
 use App\Models\Tomador;
 use App\Models\User;
@@ -65,6 +67,15 @@ class PrepararE2eCommand extends Command
                     $n->delete();
                 });
             Tomador::query()->withoutGlobalScopes()->whereIn('empresa_id', $empresasDaSuite)->delete();
+
+            // Guias e documentos que a suíte subiu, com os arquivos do bucket.
+            foreach ([Guia::class, Documento::class] as $modelo) {
+                $modelo::query()->withoutGlobalScopes()->whereIn('empresa_id', $empresasDaSuite)->get()
+                    ->each(function ($registro): void {
+                        Storage::disk(MidiaService::disco())->delete($registro->arquivo_caminho);
+                        $registro->delete();
+                    });
+            }
 
             Certificado::query()->withoutGlobalScopes()->whereIn('empresa_id', $empresasDaSuite)->get()
                 ->each(function (Certificado $c): void {

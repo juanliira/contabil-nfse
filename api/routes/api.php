@@ -5,15 +5,18 @@ use App\Http\Controllers\Auditoria\AuditoriaController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\DuasEtapasController;
 use App\Http\Controllers\Conta\ContaController;
+use App\Http\Controllers\Documento\DocumentoController;
 use App\Http\Controllers\Empresa\AtividadeController;
 use App\Http\Controllers\Empresa\CertificadoController;
 use App\Http\Controllers\Empresa\EmpresaController;
 use App\Http\Controllers\Empresa\TextoDescricaoController;
 use App\Http\Controllers\Fiscal\CatalogoFiscalController;
+use App\Http\Controllers\Guia\GuiaController;
 use App\Http\Controllers\Midia\MidiaController;
 use App\Http\Controllers\Nota\AgendamentoNotaController;
 use App\Http\Controllers\Nota\NotaFiscalController;
 use App\Http\Controllers\Nota\ResumoNotasController;
+use App\Http\Controllers\Painel\AtividadesRecentesController;
 use App\Http\Controllers\Usuario\UsuarioController;
 use Illuminate\Support\Facades\Route;
 
@@ -124,8 +127,15 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             Route::get('/notas/resumo', [ResumoNotasController::class, 'daCarteira'])
                 ->middleware('permissao:'.P::NOTAS_VER->value);
 
+            Route::get('/painel/atividades-recentes', AtividadesRecentesController::class)
+                ->middleware('permissao:'.P::GUIAS_VER->value.','.P::DOCUMENTOS_VER->value);
+
             Route::get('/agendamentos', [AgendamentoNotaController::class, 'index'])
                 ->middleware('permissao:'.P::NOTAS_VER->value);
+
+            // Guias (M6, §7.5): de todas as empresas visíveis; o recorte é do service.
+            Route::get('/guias', [GuiaController::class, 'index'])
+                ->middleware('permissao:'.P::GUIAS_VER->value);
 
             Route::prefix('/empresas/{empresaId}')->whereNumber('empresaId')->group(function () {
                 Route::get('/', [EmpresaController::class, 'show'])
@@ -193,6 +203,24 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
                     ->middleware(['permissao:'.P::NOTAS_EMITIR->value, 'reautenticado', 'throttle:30,1']);
                 Route::patch('/agendamentos/{agendaId}', [AgendamentoNotaController::class, 'alterarPausa'])->whereNumber('agendaId')
                     ->middleware(['permissao:'.P::NOTAS_EMITIR->value, 'reautenticado', 'throttle:30,1']);
+                Route::get('/documentos', [DocumentoController::class, 'index'])
+                    ->middleware('permissao:'.P::DOCUMENTOS_VER->value);
+                Route::post('/documentos', [DocumentoController::class, 'store'])
+                    ->middleware(['permissao:'.P::DOCUMENTOS_GERENCIAR->value, 'throttle:30,1']);
+                Route::get('/documentos/{documentoId}/arquivo', [DocumentoController::class, 'arquivo'])->whereNumber('documentoId')
+                    ->middleware('permissao:'.P::DOCUMENTOS_VER->value);
+                Route::delete('/documentos/{documentoId}', [DocumentoController::class, 'destroy'])->whereNumber('documentoId')
+                    ->middleware('permissao:'.P::DOCUMENTOS_GERENCIAR->value);
+                Route::post('/guias', [GuiaController::class, 'store'])
+                    ->middleware(['permissao:'.P::GUIAS_GERENCIAR->value, 'throttle:30,1']);
+                Route::get('/guias/{guiaId}/arquivo', [GuiaController::class, 'arquivo'])->whereNumber('guiaId')
+                    ->middleware('permissao:'.P::GUIAS_VER->value);
+                Route::post('/guias/{guiaId}/paga', [GuiaController::class, 'marcarPaga'])->whereNumber('guiaId')
+                    ->middleware('permissao:'.P::GUIAS_PAGAR->value);
+                Route::delete('/guias/{guiaId}/paga', [GuiaController::class, 'desfazerPagamento'])->whereNumber('guiaId')
+                    ->middleware('permissao:'.P::GUIAS_PAGAR->value);
+                Route::delete('/guias/{guiaId}', [GuiaController::class, 'destroy'])->whereNumber('guiaId')
+                    ->middleware('permissao:'.P::GUIAS_GERENCIAR->value);
                 Route::get('/tomadores', [NotaFiscalController::class, 'tomadores'])
                     ->middleware('permissao:'.P::NOTAS_EMITIR->value);
             });

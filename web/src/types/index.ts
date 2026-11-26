@@ -13,7 +13,12 @@ export type Permissao =
   | "certificado.baixar"
   | "notas.ver"
   | "notas.emitir"
-  | "notas.cancelar";
+  | "notas.cancelar"
+  | "guias.ver"
+  | "guias.gerenciar"
+  | "guias.pagar"
+  | "documentos.ver"
+  | "documentos.gerenciar";
 
 /** Papéis do MVP (espelha `App\Enums\Permissao\PapelEnum`). */
 export type Papel = "dono" | "equipe" | "cliente";
@@ -381,4 +386,41 @@ export interface ServicoNacional {
   exigeObra: boolean;
   /** Só no detalhe: os NBS ligados ao subitem. */
   nbs?: { codigo: string; descricao: string }[];
+}
+
+/* Guias e documentos (Etapa 6, ESPECIFICACAO §7.5). */
+
+export type TipoGuia = "das" | "dctfweb" | "darf" | "fgts" | "iss" | "outra";
+export type SituacaoGuia = "a_vencer" | "atrasada" | "paga";
+
+export interface Guia {
+  id: number;
+  tipo: TipoGuia;
+  tipoRotulo: string;
+  /** "AAAA-MM". */
+  competencia: string;
+  vencimento: string;
+  valor: string;
+  codigoBarras: string | null;
+  /** null = sem DV de bloco para conferir; false = confira antes de pagar. */
+  codigoConfere: boolean | null;
+  situacao: SituacaoGuia;
+  situacaoRotulo: string;
+  pagaEm: string | null;
+  pagaPor?: string | null;
+  empresa?: { id: number; nome: string; cnpj: string };
+  criadaEm: string;
+}
+
+export type CategoriaDocumento = "cartao_cnpj" | "contrato_social" | "alvara" | "termo_regime" | "contrato_escritorio" | "pro_labore" | "outros";
+
+export interface DocumentoEmpresa {
+  id: number;
+  categoria: CategoriaDocumento;
+  categoriaRotulo: string;
+  nome: string;
+  competencia: string | null;
+  tipoArquivo: string;
+  tamanho: number;
+  criadoEm: string;
 }
