@@ -7,6 +7,7 @@ import { ListaGuias } from "@/components/guias/ListaGuias";
 import { NovaGuiaDialog } from "@/components/guias/NovaGuiaDialog";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { itemDaPagina } from "@/components/layout/navegacao";
 import { EstadoErro } from "@/components/shared/EstadoErro";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -51,8 +52,8 @@ export default function Guias() {
     <MainLayout>
       <PageHeader
         eyebrow={ehCliente ? empresaAtual?.nomeExibicao : "Todas as empresas"}
-        title="Guias"
-        subtitle={ehCliente ? "Os impostos a pagar que o escritório enviou." : "Guias enviadas às empresas e o que está em aberto."}
+        title={itemDaPagina("/guias", usuario?.tipo)?.nome ?? "Guias"}
+        subtitle={ehCliente ? "Acompanhe as guias enviadas pelo escritório e a situação dos pagamentos." : "Guias enviadas às empresas e o que está em aberto."}
         actions={
           can("guias.gerenciar") && (
             <Button className="gap-2" onClick={() => setNova(true)}>

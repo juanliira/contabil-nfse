@@ -31,6 +31,8 @@ interface Props {
 export function ListaGuias({ contaId, guias, mostrarEmpresa = false, empresaId }: Props) {
   const queryClient = useQueryClient();
   const { can } = usePermissao();
+  const podePagar = can("guias.pagar");
+  const podeExcluir = can("guias.gerenciar");
   const { toast } = useToast();
   const mostrarErro = useErroApi();
   const [excluir, setExcluir] = useState<Guia | null>(null);
@@ -113,13 +115,13 @@ export function ListaGuias({ contaId, guias, mostrarEmpresa = false, empresaId }
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 PDF
               </Button>
-              {can("guias.pagar") && g.situacao !== "paga" && (
+              {podePagar && g.situacao !== "paga" && (
                 <Button size="sm" className="gap-1.5" disabled={pagamento.isPending} onClick={() => pagamento.mutate({ guia: g, pagar: true })}>
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   Marcar como paga
                 </Button>
               )}
-              {(can("guias.pagar") || can("guias.gerenciar")) && (
+              {(podeExcluir || (podePagar && g.situacao === "paga")) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon" aria-label={`Mais ações da guia ${g.tipoRotulo} ${g.competencia}`}>
@@ -127,13 +129,13 @@ export function ListaGuias({ contaId, guias, mostrarEmpresa = false, empresaId }
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    {can("guias.pagar") && g.situacao === "paga" && (
+                    {podePagar && g.situacao === "paga" && (
                       <DropdownMenuItem onClick={() => pagamento.mutate({ guia: g, pagar: false })}>
                         <Undo2 className="mr-2 h-4 w-4" aria-hidden="true" />
                         Desfazer pagamento
                       </DropdownMenuItem>
                     )}
-                    {can("guias.gerenciar") && (
+                    {podeExcluir && (
                       <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setExcluir(g)}>
                         Excluir guia
                       </DropdownMenuItem>

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { SEGREDO_DONO_DEMO, entrar, sair } from "./helpers";
 
@@ -9,6 +9,13 @@ import { SEGREDO_DONO_DEMO, entrar, sair } from "./helpers";
  */
 // Linha digitável pública de exemplo (módulo 10), não é guia de verdade.
 const LINHA_DIGITAVEL = "836200000005667800481000180975657313001589636081";
+
+/** D19: a atividade recente abre nas notas; as guias ficam no filtro "Guias e documentos". */
+async function verGuiaNaAtividade(page: Page) {
+  const atividade = page.getByRole("region", { name: "Atividade recente" });
+  await atividade.getByRole("button", { name: "Guias e documentos" }).click();
+  await expect(atividade.getByRole("link", { name: /DAS.*10\/2026/ })).toBeVisible();
+}
 
 function ontem(): string {
   const d = new Date();
@@ -22,7 +29,7 @@ test("escritório envia a guia, cliente copia o código e marca como paga", asyn
 
   await entrar(page, "dono@demo.local", SEGREDO_DONO_DEMO);
   await page.goto("/empresas");
-  await page.getByRole("link", { name: /Demo Sistemas/ }).click();
+  await page.getByRole("main").getByRole("link", { name: /Demo Sistemas/ }).click();
   await page.getByRole("tab", { name: "Guias" }).click();
   await page.getByRole("button", { name: "Nova guia" }).click();
 
@@ -39,16 +46,20 @@ test("escritório envia a guia, cliente copia o código e marca como paga", asyn
   await dialogo.getByRole("button", { name: "Enviar guia" }).click();
   await expect(page.getByText("Guia enviada").first()).toBeVisible();
   await expect(page.getByRole("list", { name: "Guias" }).getByText("Atrasada")).toBeVisible();
+  await page.getByRole("list", { name: "Guias" }).getByRole("button", { name: /Mais ações da guia/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Excluir guia" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // Vencida e não paga: o painel do escritório pede para conferir com o cliente.
   await page.goto("/");
   await expect(page.getByText(/Guia atrasada: Demo Sistemas/)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Atividades recentes" }).getByRole("link", { name: /DAS.*10\/2026/ })).toBeVisible();
+  await verGuiaNaAtividade(page);
   await sair(page);
 
   await entrar(page, "cliente@demo.local");
   const guias = page.getByRole("region", { name: "Guias a pagar" });
   await expect(guias).toBeVisible();
+  await expect(guias.getByRole("button", { name: /Mais ações da guia/ })).toHaveCount(0);
   await guias.getByRole("button", { name: "Copiar código" }).click();
   await expect(page.getByText("Código copiado").first()).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(LINHA_DIGITAVEL);
@@ -57,5 +68,5 @@ test("escritório envia a guia, cliente copia o código e marca como paga", asyn
   await expect(page.getByText("Guia marcada como paga").first()).toBeVisible();
   // Paga, sai do "a pagar" (e o painel volta a ficar em dia).
   await expect(guias).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Atividades recentes" }).getByRole("link", { name: /DAS.*10\/2026/ })).toBeVisible();
+  await verGuiaNaAtividade(page);
 });
