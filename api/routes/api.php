@@ -42,7 +42,7 @@ Route::get('/midia/{caminho}', [MidiaController::class, 'mostrar'])
 
 Route::post('/auth/verificar-email', [AuthController::class, 'verificarEmail']);
 Route::post('/auth/redefinir-senha', [AuthController::class, 'redefinirSenha']);
-Route::get('/auth/convite', [AuthController::class, 'validarConvite']);
+Route::post('/auth/convite', [AuthController::class, 'validarConvite'])->middleware('throttle:10,1');
 Route::post('/auth/aceitar-convite', [AuthController::class, 'aceitarConvite']);
 
 /*

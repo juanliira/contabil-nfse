@@ -31,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Links abertos a partir do e-mail, antes de existir sessão/CSRF.
         $middleware->validateCsrfTokens(except: [
             'api/auth/verificar-email',
+            'api/auth/convite',
             'api/auth/aceitar-convite',
             'api/auth/redefinir-senha',
         ]);

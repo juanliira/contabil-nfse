@@ -40,9 +40,15 @@ class AuditoriaTest extends TestCase
     public function registra_alteracao_do_escritorio_com_autor_e_valores_legiveis(): void
     {
         Sanctum::actingAs($this->dono);
-        $this->patchJson($this->urlConta($this->dono->conta), ['nome' => 'Nova Contabilidade', 'cnpj' => '11.222.333/0001-81'])->assertOk();
+        $this->patchJson($this->urlConta($this->dono->conta).'?marcador=privado', [
+            'nome' => 'Nova Contabilidade', 'cnpj' => '11.222.333/0001-81', 'email' => 'privado@example.test',
+        ])->assertOk();
 
-        $this->assertSame($this->dono->conta_id, Auditoria::query()->withoutGlobalScopes()->latest('id')->value('conta_id'));
+        $audit = Auditoria::query()->withoutGlobalScopes()->latest('id')->firstOrFail();
+        $this->assertSame($this->dono->conta_id, $audit->conta_id);
+        $this->assertArrayNotHasKey('email', $audit->new_values);
+        $this->assertArrayNotHasKey('email', $audit->old_values);
+        $this->assertStringNotContainsString('marcador', $audit->url);
 
         $resposta = $this->listar(['tipo' => 'conta', 'acao' => 'updated'])->assertOk();
         $resposta->assertJsonCount(1, 'payload')

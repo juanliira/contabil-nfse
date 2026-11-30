@@ -1,6 +1,6 @@
 import { api } from "@/lib/api";
 import { toApiError } from "@/lib/apiError";
-import type { EstimativaImposto, NotaFiscal, RespostaApi, RespostaListaApi, ResumoCarteira, ResumoEmpresa, StatusNota, TomadorRecente } from "@/types";
+import type { AmbienteEmissao, EstimativaImposto, NotaFiscal, NotaLista, RespostaApi, RespostaListaApi, ResumoCarteira, ResumoEmpresa, StatusNota, TomadorRecente } from "@/types";
 
 export interface FiltrosNotas {
   empresaId?: number;
@@ -58,9 +58,9 @@ async function erroDeArquivo(erro: unknown, padrao: string): Promise<never> {
 
 class NotaService {
   /** Notas de todas as empresas visíveis (o cliente, só as dele); `empresaId` filtra uma. */
-  async listar(contaId: string, filtros: FiltrosNotas = {}): Promise<RespostaListaApi<NotaFiscal>> {
+  async listar(contaId: string, filtros: FiltrosNotas = {}): Promise<RespostaListaApi<NotaLista>> {
     try {
-      const { data } = await api.get<RespostaListaApi<NotaFiscal>>(`${conta(contaId)}/notas`, { params: filtros });
+      const { data } = await api.get<RespostaListaApi<NotaLista>>(`${conta(contaId)}/notas`, { params: filtros });
       return data;
     } catch (erro) {
       throw toApiError(erro, "Não foi possível carregar as notas.");
@@ -160,10 +160,14 @@ class NotaService {
     }
   }
 
-  async zip(contaId: string, empresaId: number, de: string, ate: string): Promise<Blob> {
+  async zip(contaId: string, empresaId: number, periodo: { de: string; ate: string; ambiente: AmbienteEmissao }, apos?: string) {
     try {
-      const { data } = await api.get<Blob>(`${daEmpresa(contaId, empresaId)}/notas/zip`, { params: { de, ate }, responseType: "blob" });
-      return data;
+      const { data, headers } = await api.get<Blob>(`${daEmpresa(contaId, empresaId)}/notas/zip`, {
+        params: { ...periodo, apos },
+        responseType: "blob",
+      });
+      const proximo = headers["x-proximo-cursor"];
+      return { arquivo: data, proximo: typeof proximo === "string" ? proximo : undefined };
     } catch (erro) {
       return erroDeArquivo(erro, "Não foi possível montar o ZIP.");
     }

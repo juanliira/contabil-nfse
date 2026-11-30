@@ -89,6 +89,36 @@ class DocumentosNotaTest extends TestCase
     }
 
     #[Test]
+    public function email_usa_as_copias_da_emissao_mesmo_se_o_cadastro_mudou(): void
+    {
+        Queue::fake([EnviarNotaPorEmailJob::class]);
+        $nota = $this->emitir();
+        $this->empresa->update(['emails_padrao' => ['novo@prestador.invalid']]);
+
+        $this->app->call([new EnviarNotaPorEmailJob($nota->id), 'handle']);
+
+        Mail::assertSent(NotaAutorizadaMail::class, fn (NotaAutorizadaMail $mail) => $mail->hasBcc('copia@prestador.invalid')
+            && !$mail->hasBcc('novo@prestador.invalid'));
+    }
+
+    #[Test]
+    public function falha_de_entrega_fica_incerta_e_o_job_nao_repete(): void
+    {
+        Queue::fake([EnviarNotaPorEmailJob::class]);
+        $nota = $this->emitir();
+        Mail::shouldReceive('to')->once()->with('financeiro@tomador.invalid')->andThrow(new \RuntimeException('Falha simulada de transporte'));
+
+        $job = new EnviarNotaPorEmailJob($nota->id);
+        $this->app->call([$job, 'handle']);
+        $this->app->call([$job, 'handle']);
+
+        $this->assertNotNull($nota->refresh()->email_envio_iniciado_em);
+        $this->assertNull($nota->email_enviado_em);
+        $this->getJson($this->urlEmpresa($this->empresa, "/notas/{$nota->id}"))
+            ->assertOk()->assertJsonPath('payload.emailEnvioIncerto', true);
+    }
+
+    #[Test]
     public function sem_email_do_tomador_vai_so_para_as_copias_da_empresa(): void
     {
         $this->emitir(null);

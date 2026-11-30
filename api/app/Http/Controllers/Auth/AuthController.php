@@ -159,7 +159,7 @@ class AuthController extends Controller
         UserRepositoryInterface $userRepository,
         ContaRepositoryInterface $contaRepository,
     ): JsonResponse {
-        $claims = $casoUso->claimsDoConvite((string) $request->input('token'));
+        $claims = $casoUso->claimsDoConvite((string) $request->validated('token'));
         $usuario = $userRepository->buscarPorIdGlobal((int) $claims['sub']);
         $conta = $contaRepository->buscarPorId((int) $claims['conta_id']);
 
@@ -172,15 +172,15 @@ class AuthController extends Controller
                 'pendente' => !$usuario->estaAtivo(),
             ],
             mensagem: 'Convite válido.',
-        );
+        )->header('Cache-Control', 'no-store');
     }
 
     public function aceitarConvite(AceitarConviteRequest $request, AceitarConviteUseCase $casoUso): JsonResponse
     {
         $usuario = $casoUso->executar(
-            token: (string) $request->input('token'),
-            senha: (string) $request->input('senha'),
-            nome: $request->filled('nome') ? trim((string) $request->input('nome')) : null,
+            token: $request->validated('token'),
+            senha: $request->validated('senha'),
+            nome: $request->validated('nome'),
         );
 
         $this->loginService->autenticar($usuario, $request->session());

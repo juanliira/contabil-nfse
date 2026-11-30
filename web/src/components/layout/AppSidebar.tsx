@@ -19,7 +19,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useEmpresaAtual } from "@/contexts/EmpresaAtualContext";
 import { usePermissao } from "@/hooks/usePermissao";
 import { cn } from "@/lib/utils";
-import type { Empresa } from "@/types";
+import type { EmpresaLista } from "@/types";
 
 /** Empresas mostradas no menu; o resto fica na tela de Empresas. */
 const EMPRESAS_NO_MENU = 8;
@@ -139,7 +139,7 @@ function LinkNavegacao({
   );
 }
 
-function certificadoMaisProximo(empresas: Empresa[]): Empresa | null {
+function certificadoMaisProximo(empresas: EmpresaLista[]): EmpresaLista | null {
   const vencendo = empresas.filter(
     (e) =>
       e.ativa &&

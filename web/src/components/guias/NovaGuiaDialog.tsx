@@ -12,13 +12,13 @@ import { TIPOS_GUIA } from "@/lib/guias";
 import { paraDecimal } from "@/lib/moeda";
 import { queryKeys } from "@/lib/queryKeys";
 import { guiaService } from "@/services/guiaService";
-import type { Empresa, TipoGuia } from "@/types";
+import type { EmpresaLista, TipoGuia } from "@/types";
 
 interface Props {
   contaId: string;
   /** Empresa fixa (aba da empresa); sem ela, escolhe na lista. */
   empresaId?: number;
-  empresas: Empresa[];
+  empresas: EmpresaLista[];
   onFechar: () => void;
 }
 

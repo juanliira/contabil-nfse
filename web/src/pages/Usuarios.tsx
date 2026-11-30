@@ -55,7 +55,8 @@ export default function Usuarios() {
   const { can } = usePermissao();
   const [params, setParams] = useSearchParams();
   // A aba fica na URL para o link do painel abrir direto em Clientes.
-  const lado: TipoUsuario = params.get("tipo") === "escritorio" ? "escritorio" : "cliente";
+  const podeVerEquipe = can("equipe.gerenciar");
+  const lado: TipoUsuario = podeVerEquipe && params.get("tipo") === "escritorio" ? "escritorio" : "cliente";
   const [busca, setBusca] = useState("");
   const [convidando, setConvidando] = useState(false);
   const [desativando, setDesativando] = useState<Usuario | null>(null);
@@ -109,9 +110,11 @@ export default function Usuarios() {
           <TabsTrigger value="cliente" aria-controls={undefined}>
             Clientes
           </TabsTrigger>
-          <TabsTrigger value="escritorio" aria-controls={undefined}>
-            Equipe do escritório
-          </TabsTrigger>
+          {podeVerEquipe && (
+            <TabsTrigger value="escritorio" aria-controls={undefined}>
+              Equipe do escritório
+            </TabsTrigger>
+          )}
         </TabsList>
       </Tabs>
 

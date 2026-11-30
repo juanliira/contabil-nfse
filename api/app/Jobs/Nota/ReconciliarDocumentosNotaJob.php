@@ -31,5 +31,6 @@ final class ReconciliarDocumentosNotaJob implements ShouldBeUnique, ShouldQueue
     {
         $cancelamento->reconciliar($this->notaId);
         $envio->recuperarXml($this->notaId);
+        $envio->recuperarEventoSubstituicao($this->notaId);
     }
 }

@@ -11,6 +11,7 @@ use App\Http\Requests\Empresa\DefinirAtivaRequest;
 use App\Http\Requests\Empresa\DefinirClientesRequest;
 use App\Http\Requests\Empresa\ListarEmpresasRequest;
 use App\Http\Requests\Empresa\SalvarEmpresaRequest;
+use App\Http\Resources\Empresa\EmpresaListaResource;
 use App\Http\Resources\Empresa\EmpresaResource;
 use App\Http\Responses\ApiResponseFactory;
 use App\Models\Empresa;
@@ -37,7 +38,7 @@ class EmpresaController extends Controller
         );
 
         return ApiResponseFactory::successList(
-            itens: EmpresaResource::collection($resultado->items()),
+            itens: EmpresaListaResource::collection($resultado->items()),
             mensagem: 'Empresas listadas.',
             totalItens: $resultado->total(),
             paginaAtual: $resultado->currentPage(),

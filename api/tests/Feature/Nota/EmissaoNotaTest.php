@@ -19,6 +19,7 @@ use App\Models\Empresa;
 use App\Models\NotaFiscal;
 use App\Models\User;
 use App\Services\Certificado\Contracts\CertificadoServiceInterface;
+use App\Services\Nota\EnvioNotaService;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -307,6 +308,21 @@ class EmissaoNotaTest extends TestCase
     }
 
     #[Test]
+    public function o_banco_recusa_vincular_atividade_de_outra_empresa_da_mesma_conta(): void
+    {
+        $this->emitir($this->cliente)->assertCreated();
+        $outra = $this->criarEmpresa($this->dono);
+        $atividade = Atividade::query()->create([
+            'conta_id' => $outra->conta_id, 'empresa_id' => $outra->id,
+            'codigo_tributacao_nacional' => '010401', 'item_lista_servico' => '01.04', 'descricao' => 'Software',
+        ]);
+
+        $this->expectException(QueryException::class);
+        $this->expectExceptionMessage('notas_atividade_fk');
+        $this->nota()->update(['atividade_id' => $atividade->id]);
+    }
+
+    #[Test]
     public function e0014_seguido_de_consulta_sem_nota_permanece_incerta_sem_reenvio(): void
     {
         $this->emissor->cenario = SituacaoEmissaoEnum::DUPLICADA;
@@ -324,6 +340,22 @@ class EmissaoNotaTest extends TestCase
     }
 
     #[Test]
+    public function worker_cancela_o_primeiro_envio_se_o_cliente_perdeu_o_vinculo(): void
+    {
+        Queue::fake([EmitirNotaJob::class]);
+        $this->emitir($this->cliente)->assertCreated();
+        $nota = $this->nota();
+        $this->empresa->usuarios()->detach($this->cliente->id);
+
+        app(EnvioNotaService::class)->enviar($nota->id);
+
+        $this->assertSame('rejeitada', $nota->refresh()->status->value);
+        $this->assertSame('AUTORIZACAO_EMISSAO_REVOGADA', $nota->rejeicao_codigo);
+        $this->assertNull($nota->primeiro_envio_em);
+        $this->assertCount(0, $this->emissor->enviadas);
+    }
+
+    #[Test]
     public function timeout_deixa_incerta_e_a_consulta_acha_a_nota_sem_reenviar(): void
     {
         $this->emissor->cenario = SituacaoEmissaoEnum::INCERTA;
@@ -333,6 +365,7 @@ class EmissaoNotaTest extends TestCase
         $this->assertSame('incerta', $nota->status->value);
         $this->assertNotNull($nota->proxima_consulta_em);
 
+        $this->empresa->usuarios()->detach($this->cliente->id);
         $this->travelTo(now()->addMinutes(2));
         $this->artisan('notas:consultar-incertas')->assertSuccessful();
 
@@ -341,6 +374,22 @@ class EmissaoNotaTest extends TestCase
         $this->assertNotNull($nota->xml_caminho);
         $this->assertCount(1, $this->emissor->enviadas);
         $this->assertContains('consultada', $nota->eventos()->pluck('tipo')->map->value->all());
+    }
+
+    #[Test]
+    public function incerta_sem_nota_na_sefin_continua_em_conciliacao_se_o_autor_perdeu_o_vinculo(): void
+    {
+        $this->emissor->cenario = SituacaoEmissaoEnum::INCERTA;
+        $this->emissor->incertaGeraNota = false;
+        $this->emitir($this->cliente)->assertCreated();
+        $this->empresa->usuarios()->detach($this->cliente->id);
+
+        $this->travelTo(now()->addMinutes(2));
+        $this->artisan('notas:consultar-incertas')->assertSuccessful();
+
+        $this->assertSame('incerta', $this->nota()->status->value);
+        $this->assertNotNull($this->nota()->proxima_consulta_em);
+        $this->assertCount(1, $this->emissor->enviadas);
     }
 
     #[Test]
@@ -529,7 +578,10 @@ class EmissaoNotaTest extends TestCase
         $this->emitir($this->cliente, ['tomador' => ['documento' => '529.982.247-25', 'nome' => 'MARIA EXEMPLO']])->assertCreated();
 
         $url = $this->urlEmpresa($this->empresa, '/notas');
-        $this->getJson($url)->assertOk()->assertJsonCount(2, 'payload');
+        $this->getJson($url)->assertOk()->assertJsonCount(2, 'payload')
+            ->assertJsonMissingPath('payload.0.tomador.documento')
+            ->assertJsonMissingPath('payload.0.tomador.email')
+            ->assertJsonMissingPath('payload.0.chaveAcesso');
         $this->getJson($url.'?status=rejeitada')->assertJsonCount(1, 'payload')->assertJsonPath('payload.0.tomador.nome', 'MARIA EXEMPLO');
         $this->getJson($url.'?busca=cliente exemplo')->assertJsonCount(1, 'payload');
         $this->getJson($url.'?busca=529.982')->assertJsonCount(1, 'payload');
@@ -582,12 +634,15 @@ class EmissaoNotaTest extends TestCase
     public function zip_informa_documentos_ausentes_e_limite_excedido(): void
     {
         $id = $this->emitir($this->cliente)->assertCreated()->json('payload.id');
-        $this->emitir($this->cliente)->assertCreated();
+        $segunda = $this->emitir($this->cliente)->assertCreated()->json('payload.id');
+        $producao = $this->emitir($this->cliente)->assertCreated()->json('payload.id');
         NotaFiscal::query()->whereKey($id)->update(['xml_caminho' => null, 'pdf_caminho' => null]);
+        NotaFiscal::query()->whereKey($producao)->update(['ambiente' => AmbienteEmissaoEnum::PRODUCAO->value]);
         config(['nfse.zip_limite_notas' => 1]);
         $hoje = now()->toDateString();
 
-        $resposta = $this->get($this->urlEmpresa($this->empresa, "/notas/zip?de={$hoje}&ate={$hoje}"))->assertOk();
+        $url = $this->urlEmpresa($this->empresa, "/notas/zip?de={$hoje}&ate={$hoje}");
+        $resposta = $this->get($url)->assertOk()->assertHeader('X-Proximo-Cursor', (string) $id);
         $arquivo = sys_get_temp_dir().'/notas-'.bin2hex(random_bytes(4)).'.zip';
         try {
             file_put_contents($arquivo, $resposta->streamedContent());
@@ -599,6 +654,14 @@ class EmissaoNotaTest extends TestCase
         } finally {
             unlink($arquivo);
         }
+
+        $pagina = $this->get($url.'&apos='.$id)->assertOk()->assertHeaderMissing('X-Proximo-Cursor');
+        $this->assertStringContainsString("-autorizada-{$segunda}.xml", $pagina->streamedContent());
+        $this->assertStringNotContainsString("-autorizada-{$producao}.xml", $pagina->streamedContent());
+
+        $paginaProducao = $this->get($url.'&ambiente=producao')->assertOk()->assertHeaderMissing('X-Proximo-Cursor');
+        $this->assertStringContainsString("-autorizada-{$producao}.xml", $paginaProducao->streamedContent());
+        $this->assertStringNotContainsString("-autorizada-{$segunda}.xml", $paginaProducao->streamedContent());
     }
 
     #[Test]

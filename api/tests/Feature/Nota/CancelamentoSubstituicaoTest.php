@@ -96,6 +96,11 @@ class CancelamentoSubstituicaoTest extends TestCase
         $this->assertSame(['0', '2'], array_map(fn ($s) => $s->value, app(GeradorDanfseInterface::class)->geradas));
         Mail::assertSentCount(1);
         $this->assertContains('cancelada', $nota->eventos()->pluck('tipo')->map->value->all());
+
+        $dia = $nota->competencia->toDateString();
+        $zip = $this->get($this->urlEmpresa($this->empresa, "/notas/zip?de={$dia}&ate={$dia}"))->assertOk()->streamedContent();
+        $this->assertStringContainsString("-cancelada-{$nota->id}-evento-cancelamento.xml", $zip);
+        $this->assertStringContainsString("-cancelada-{$nota->id}-eventos.json", $zip);
     }
 
     #[Test]
@@ -204,6 +209,26 @@ class CancelamentoSubstituicaoTest extends TestCase
         $this->assertSame($original->id, $nova->substitui_nota_id);
         $this->assertSame('substituida', $original->refresh()->status->value);
         $this->assertStringContainsString('<subst><chSubstda>'.$original->chave_acesso.'</chSubstda><cMotivo>99</cMotivo>', end($this->emissor->enviadas));
+
+        $evento = '<evento xmlns="http://www.sped.fazenda.gov.br/nfse"><infEvento Id="EVT'.$original->chave_acesso.'105102001">'
+            .'<pedRegEvento><infPedReg><chNFSe>'.$original->chave_acesso.'</chNFSe><e105102>'
+            .'<chSubstituta>'.$nova->chave_acesso.'</chSubstituta></e105102></infPedReg></pedRegEvento></infEvento></evento>';
+        $emissor = $this->mock(EmissorNfseInterface::class);
+        $emissor->shouldReceive('consultarEvento')->with($original->chave_acesso, '105102', $original->ambiente, \Mockery::any())->twice()->andReturn(
+            new ResultadoEvento(ResultadoEvento::REGISTRADO, str_replace($nova->chave_acesso, str_repeat('9', 50), $evento)),
+            new ResultadoEvento(ResultadoEvento::REGISTRADO, $evento),
+        );
+
+        $this->artisan('notas:consultar-incertas')->assertSuccessful();
+        $this->assertNull($original->refresh()->evento_substituicao_caminho);
+        $this->travel(15)->minutes();
+        $this->artisan('notas:consultar-incertas')->assertSuccessful();
+        $this->assertNull($original->refresh()->recuperar_evento_substituicao_em);
+        $this->assertSame($evento, Storage::disk('s3')->get($original->evento_substituicao_caminho));
+
+        $dia = $original->competencia->toDateString();
+        $zip = $this->get($this->urlEmpresa($this->empresa, "/notas/zip?de={$dia}&ate={$dia}"))->assertOk()->streamedContent();
+        $this->assertStringContainsString("-substituida-{$original->id}-evento-substituicao.xml", $zip);
     }
 
     #[Test]

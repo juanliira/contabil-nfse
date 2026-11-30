@@ -5,16 +5,16 @@ import { useAuth } from "@/contexts/AuthContext";
 import { usePermissao } from "@/hooks/usePermissao";
 import { queryKeys } from "@/lib/queryKeys";
 import { empresaService } from "@/services/empresaService";
-import type { Empresa } from "@/types";
+import type { EmpresaLista } from "@/types";
 
 /** Só a escolha de tela (qual empresa o cliente está vendo). Nunca autoriza nada: a API recorta. */
 const CHAVE_ESCOLHA = "contabil-empresa-atual";
 
 interface EmpresaAtualValor {
   /** Empresas que a pessoa vê (recorte da API). */
-  empresas: Empresa[];
+  empresas: EmpresaLista[];
   /** Para o cliente: a empresa em foco no portal. Para o escritório: sempre null. */
-  empresaAtual: Empresa | null;
+  empresaAtual: EmpresaLista | null;
   escolher: (id: number) => void;
   carregando: boolean;
   erro: unknown;

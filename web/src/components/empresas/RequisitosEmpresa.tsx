@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import type { Empresa, PendenciaEmpresa } from "@/types";
+import type { EmpresaLista, PendenciaEmpresa } from "@/types";
 
 /** Os 5 requisitos da RN1 para a empresa emitir, na ordem em que o escritório resolve. */
 const REQUISITOS: { rotulo: string; pendencias: PendenciaEmpresa["codigo"][] }[] = [
@@ -12,7 +12,7 @@ const REQUISITOS: { rotulo: string; pendencias: PendenciaEmpresa["codigo"][] }[]
   { rotulo: "Certificado A1", pendencias: ["SEM_CERTIFICADO", "CERTIFICADO_VENCIDO"] },
 ];
 
-function requisitosCumpridos(empresa: Empresa): boolean[] {
+function requisitosCumpridos(empresa: EmpresaLista): boolean[] {
   const faltando = new Set(empresa.pendencias.map((p) => p.codigo));
   return REQUISITOS.map((r) => !r.pendencias.some((c) => faltando.has(c)));
 }
@@ -21,7 +21,7 @@ function requisitosCumpridos(empresa: Empresa): boolean[] {
  * Cinco marcas, uma por requisito. `compacto` (lista): só a régua e "4 de 5".
  * Completo (página da empresa): a régua com o nome de cada requisito.
  */
-export function RequisitosEmpresa({ empresa, compacto = false }: { empresa: Empresa; compacto?: boolean }) {
+export function RequisitosEmpresa({ empresa, compacto = false }: { empresa: EmpresaLista; compacto?: boolean }) {
   const cumpridos = requisitosCumpridos(empresa);
   const total = cumpridos.filter(Boolean).length;
   const resumo = `${total} de ${REQUISITOS.length} requisitos para emitir`;

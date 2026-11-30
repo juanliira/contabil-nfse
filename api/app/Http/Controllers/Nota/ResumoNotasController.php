@@ -7,7 +7,8 @@ namespace App\Http\Controllers\Nota;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Nota\AgendamentoNotaResource;
 use App\Http\Resources\Nota\EstimativaResource;
-use App\Http\Resources\Nota\NotaFiscalResource;
+use App\Http\Resources\Nota\NotaListaResource;
+use App\Http\Resources\Nota\NotaPendenciaResource;
 use App\Http\Responses\ApiResponseFactory;
 use App\Services\Empresa\Contracts\EmpresaServiceInterface;
 use App\Services\Nota\AgendamentoNotaService;
@@ -53,9 +54,9 @@ class ResumoNotasController extends Controller
             'historico' => $r['historico'],
             'incertas' => $r['incertas'],
             'agendamentosComFalha' => AgendamentoNotaResource::collection($this->agendamentos->pendencias($request->user())),
-            'rejeitadas' => NotaFiscalResource::collection($r['rejeitadas']),
-            'incertasSemResposta' => NotaFiscalResource::collection($r['incertasSemResposta']),
-            'recentes' => NotaFiscalResource::collection($r['recentes']),
+            'rejeitadas' => NotaPendenciaResource::collection($r['rejeitadas']),
+            'incertasSemResposta' => NotaPendenciaResource::collection($r['incertasSemResposta']),
+            'recentes' => NotaListaResource::collection($r['recentes']),
         ], mensagem: 'Resumo da carteira.');
     }
 

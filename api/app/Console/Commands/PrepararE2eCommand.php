@@ -61,7 +61,7 @@ class PrepararE2eCommand extends Command
         DB::transaction(function (): void {
             $daDemo = fn () => User::query()->withoutGlobalScopes()->whereHas('conta', fn ($q) => $q->where('demo', true));
 
-            $daDemo()->where('email', 'like', '%@e2e.invalid')->forceDelete();
+            $daDemo()->where('email', 'like', '%@e2e.invalid')->eachById(fn (User $usuario) => $usuario->forceDelete());
 
             // Só o que a própria suíte cria ou usa: a empresa fictícia do seed e as empresas "E2E".
             // Nunca uma empresa cadastrada à mão na conta demo (ela pode ter certificado real).

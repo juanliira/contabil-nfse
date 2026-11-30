@@ -12,6 +12,8 @@ use DOMXPath;
 /** Lê do XML da NFS-e autorizada o que a nota guarda em coluna (número e valor líquido). */
 final class LeitorXmlNfse
 {
+    public const string EVENTO_SUBSTITUICAO = '105102';
+
     public function hashDps(string $xml): ?string
     {
         $x = $this->xpath($xml);
@@ -75,6 +77,20 @@ final class LeitorXmlNfse
         return $codigo !== '' && $motivo !== '' && $processadoEm !== ''
             ? ['codigo' => $codigo, 'motivo' => $motivo, 'processadoEm' => $processadoEm]
             : null;
+    }
+
+    public function chaveSubstitutaDoEvento(?string $xml, string $chave): ?string
+    {
+        $x = $xml === null ? null : $this->xpath($xml);
+        $base = '/n:evento/n:infEvento';
+        if ($x === null || $x->evaluate("string({$base}/@Id)") !== 'EVT'.$chave.self::EVENTO_SUBSTITUICAO.'001') {
+            return null;
+        }
+        $pedido = "{$base}/n:pedRegEvento/n:infPedReg";
+        $substituta = $x->evaluate("string({$pedido}/n:e105102/n:chSubstituta)");
+
+        return $x->evaluate("string({$pedido}/n:chNFSe)") === $chave && preg_match('/^\d{50}$/D', $substituta) === 1
+            ? $substituta : null;
     }
 
     private function xpath(string $xml): ?DOMXPath

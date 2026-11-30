@@ -11,7 +11,7 @@ import { mesPorExtenso } from "@/lib/notas";
 import { cn } from "@/lib/utils";
 import { formatarCnpj } from "@/lib/validations";
 import { usePermissao } from "@/hooks/usePermissao";
-import type { Empresa, ResumoEmpresa } from "@/types";
+import type { EmpresaLista, ResumoEmpresa } from "@/types";
 
 export interface Proximo {
   id: string;
@@ -41,7 +41,7 @@ function Bloco({ rotulo, children }: { rotulo: string; children: ReactNode }) {
  * Coluna da empresa em foco (D19): banner, identificação, ações, regime, certificado,
  * DAS estimado do mês e os próximos vencimentos. Tudo do que a API devolve.
  */
-export function EmpresaEmFoco({ empresa: e, resumo, proximos, seletor }: { empresa: Empresa; resumo?: ResumoEmpresa; proximos: Proximo[]; seletor?: ReactNode }) {
+export function EmpresaEmFoco({ empresa: e, resumo, proximos, seletor }: { empresa: EmpresaLista; resumo?: ResumoEmpresa; proximos: Proximo[]; seletor?: ReactNode }) {
   const { can } = usePermissao();
   const { usuario } = useAuth();
   const das = resumo?.das ?? null;

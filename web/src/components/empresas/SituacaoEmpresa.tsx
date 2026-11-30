@@ -1,10 +1,10 @@
 import { AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import type { Empresa } from "@/types";
+import type { EmpresaLista } from "@/types";
 
 /** Selo da lista: pronta para emitir, pendências ou certificado vencendo. Sempre ícone + texto. */
-export function SituacaoEmpresa({ empresa }: { empresa: Empresa }) {
+export function SituacaoEmpresa({ empresa }: { empresa: EmpresaLista }) {
   if (!empresa.ativa) {
     return <Badge variant="neutro">Desativada</Badge>;
   }

@@ -52,8 +52,8 @@ final class LeitorCertificado
             titular: mb_substr(trim((string) preg_replace('/:\d{14}$/', '', $cn)) ?: 'Sem nome', 0, 200),
             emissor: isset($info['issuer']['CN']) ? mb_substr((string) $info['issuer']['CN'], 0, 200) : null,
             numeroSerie: mb_substr((string) ($info['serialNumberHex'] ?? $info['serialNumber'] ?? ''), 0, 100),
-            validoDe: Carbon::createFromTimestamp((int) $info['validFrom_time_t']),
-            validoAte: Carbon::createFromTimestamp((int) $info['validTo_time_t']),
+            validoDe: Carbon::createFromTimestamp((int) $info['validFrom_time_t'], config('app.timezone')),
+            validoAte: Carbon::createFromTimestamp((int) $info['validTo_time_t'], config('app.timezone')),
         );
     }
 

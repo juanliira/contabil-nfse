@@ -9,10 +9,12 @@ use App\Enums\Auditoria\TipoRegistroAuditoriaEnum as Tipo;
 use App\Models\Atividade;
 use App\Models\Auditoria;
 use App\Models\Certificado;
+use App\Models\Conta;
 use App\Models\Empresa;
 use App\Models\User;
 use App\Repositories\Auditoria\Contracts\AuditoriaRepositoryInterface;
 use App\Services\Auditoria\Contracts\AuditoriaServiceInterface;
+use App\Support\Auditoria\CamposAuditoria;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -24,22 +26,13 @@ use Illuminate\Support\Str;
  */
 readonly class AuditoriaService implements AuditoriaServiceInterface
 {
-    /** Campos técnicos ou já representados por outro. */
-    private const OCULTOS = [
-        'id', 'conta_id', 'external_id', 'created_at', 'updated_at', 'deleted_at',
-        'logo_caminho', 'email_verified_at', 'empresa_id', 'enviado_por', 'regime',
-    ];
-
     private const ROTULOS = [
-        'nome' => 'Nome', 'name' => 'Nome', 'email' => 'E-mail', 'telefone' => 'Telefone', 'status' => 'Status',
+        'nome' => 'Nome', 'name' => 'Nome', 'status' => 'Status',
         'papel' => 'Papel', 'tipo' => 'Tipo', 'cnpj' => 'CNPJ', 'demo' => 'Demonstração',
-        'razao_social' => 'Razão social', 'nome_fantasia' => 'Nome fantasia', 'inscricao_municipal' => 'Inscrição municipal',
-        'municipio_ibge' => 'Município (IBGE)', 'municipio_nome' => 'Município', 'uf' => 'UF', 'endereco' => 'Endereço',
-        'anexo_simples' => 'Anexo do Simples', 'receita_inicial_12m' => 'Receita dos últimos 12 meses', 'serie_dps' => 'Série da DPS',
-        'ambiente_emissao' => 'Ambiente de emissão', 'emails_padrao' => 'E-mails padrão', 'ativa' => 'Ativa',
+        'razao_social' => 'Razão social', 'nome_fantasia' => 'Nome fantasia',
+        'anexo_simples' => 'Anexo do Simples', 'ambiente_emissao' => 'Ambiente de emissão', 'ativa' => 'Ativa',
         'codigo_tributacao_nacional' => 'Código de tributação nacional', 'item_lista_servico' => 'Item da lista de serviços',
-        'cnae' => 'CNAE', 'nbs' => 'NBS', 'descricao' => 'Descrição', 'padrao' => 'Padrão',
-        'cnpj_titular' => 'CNPJ do titular', 'titular' => 'Titular', 'emissor' => 'Emissor', 'numero_serie' => 'Número de série',
+        'cnae' => 'CNAE', 'nbs' => 'NBS', 'padrao' => 'Padrão',
         'valido_de' => 'Válido de', 'valido_ate' => 'Válido até', 'ativo' => 'Ativo', 'substituido_em' => 'Substituído em',
     ];
 
@@ -57,15 +50,12 @@ readonly class AuditoriaService implements AuditoriaServiceInterface
     {
         $tipo = Tipo::daClasse($registro->auditable_type);
         $acao = AcaoAuditoriaEnum::tryFrom($registro->event);
-        $antes = $registro->old_values ?? [];
-        $depois = $registro->new_values ?? [];
+        $antes = CamposAuditoria::filtrar($registro->auditable_type, $registro->old_values ?? []);
+        $depois = CamposAuditoria::filtrar($registro->auditable_type, $registro->new_values ?? []);
         $autor = $registro->user;
 
         $alteracoes = [];
         foreach (array_unique([...array_keys($antes), ...array_keys($depois)]) as $campo) {
-            if (in_array($campo, self::OCULTOS, true)) {
-                continue;
-            }
             $de = $this->valor($tipo, $campo, $antes[$campo] ?? null);
             $para = $this->valor($tipo, $campo, $depois[$campo] ?? null);
             if ($de === $para || ($acao === AcaoAuditoriaEnum::CRIADO && $para === null)) {
@@ -124,9 +114,9 @@ readonly class AuditoriaService implements AuditoriaServiceInterface
             $registro instanceof Empresa => $registro->nomeExibicao(),
             $registro instanceof Atividade => $registro->descricao,
             $registro instanceof Certificado => $registro->titular,
-            $registro !== null => $registro->getAttribute('nome'),
+            $registro instanceof Conta => $registro->nome,
             // Excluído: usa o que ficou gravado.
-            default => $valores['nome'] ?? $valores['name'] ?? $valores['nome_fantasia'] ?? $valores['razao_social'] ?? $valores['descricao'] ?? $valores['titular'] ?? null,
+            default => $valores['nome'] ?? $valores['name'] ?? $valores['nome_fantasia'] ?? $valores['razao_social'] ?? null,
         };
     }
 

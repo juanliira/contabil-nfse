@@ -127,18 +127,25 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
         return $this->notas->listarDasEmpresas($this->empresas->idsVisiveis($usuario), $filtros, $pagina, $porPagina);
     }
 
-    public function escreverZip(Empresa $empresa, CarbonImmutable $de, CarbonImmutable $ate, $saida): void
+    public function prepararZip(Empresa $empresa, AmbienteEmissaoEnum $ambiente, CarbonImmutable $de, CarbonImmutable $ate, int $apos): array
+    {
+        $limite = max(1, (int) config('nfse.zip_limite_notas', 1000));
+        $notas = $this->notas->comDocumentosNoPeriodo($empresa, $ambiente, $de, $ate, $apos, $limite + 1);
+        $itens = $notas->take($limite);
+
+        return ['itens' => $itens, 'proximo' => $notas->count() > $limite ? $itens->last()->id : null];
+    }
+
+    public function escreverZip(Collection $notas, ?int $proximo, $saida): void
     {
         $zip = new ZipStream(outputStream: $saida, sendHttpHeaders: false, defaultEnableZeroHeader: false);
-
-        $limite = (int) config('nfse.zip_limite_notas', 1000);
-        $notas = $this->notas->comDocumentosNoPeriodo($empresa, $de, $ate, $limite + 1);
+        $disco = Storage::disk(MidiaService::disco());
         $pendencias = [];
-        if ($notas->count() > $limite) {
-            $pendencias[] = "O período excedeu o limite de {$limite} notas por ZIP. Exporte intervalos menores para obter as demais.";
+        if ($proximo !== null) {
+            $pendencias[] = 'O período excedeu o limite deste ZIP. Na tela de notas, escolha Baixar próximo ZIP.';
         }
 
-        foreach ($notas->take($limite) as $nota) {
+        foreach ($notas as $nota) {
             $nome = $nota->competencia->format('Y-m').'/'.pathinfo($this->documentos->nomeArquivo($nota, 'x'), PATHINFO_FILENAME).'-'.$nota->status->value.'-'.$nota->id;
             if (($xml = $this->documentos->xml($nota)) !== null) {
                 $zip->addFile("{$nome}.xml", $xml);
@@ -146,10 +153,34 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
                 $pendencias[] = "XML indisponível: {$nome}.xml";
             }
             // Só o PDF já guardado: gerar centenas aqui travaria a requisição.
-            if ($nota->pdf_caminho !== null && ($pdf = Storage::disk(MidiaService::disco())->get($nota->pdf_caminho)) !== null) {
+            if ($nota->pdf_caminho !== null && ($pdf = $disco->get($nota->pdf_caminho)) !== null) {
                 $zip->addFile("{$nome}.pdf", $pdf);
             } else {
                 $pendencias[] = "PDF indisponível: {$nome}.pdf";
+            }
+
+            if ($nota->status === StatusNotaEnum::CANCELADA) {
+                $caminho = $nota->evento_cancelamento_caminho;
+                if ($caminho !== null && ($xmlEvento = $disco->get($caminho)) !== null) {
+                    $zip->addFile("{$nome}-evento-cancelamento.xml", $xmlEvento);
+                } else {
+                    $pendencias[] = "XML de cancelamento indisponível: {$nome}-evento-cancelamento.xml";
+                }
+            } elseif ($nota->status === StatusNotaEnum::SUBSTITUIDA) {
+                $caminho = $nota->evento_substituicao_caminho;
+                if ($caminho !== null && ($xmlEvento = $disco->get($caminho)) !== null) {
+                    $zip->addFile("{$nome}-evento-substituicao.xml", $xmlEvento);
+                } else {
+                    $pendencias[] = "XML oficial de substituição indisponível: {$nome}-evento-substituicao.xml";
+                }
+            }
+            if ($nota->eventos->isNotEmpty()) {
+                $eventos = $nota->eventos->map(fn ($evento) => [
+                    'tipo' => $evento->tipo->value,
+                    'em' => $evento->created_at->toIso8601String(),
+                    'substitutaId' => $evento->detalhe['substituta'] ?? null,
+                ]);
+                $zip->addFile("{$nome}-eventos.json", $eventos->toJson(JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
             }
         }
 
@@ -273,6 +304,8 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
 
         return [
             'cnpj_prestador' => $empresa->cnpj,
+            'nome_prestador' => $empresa->razao_social,
+            'emails_copia' => $empresa->emails_padrao ?? [],
             // E0116/E0120: a IM vai só se o CNC do município tiver o cadastro (aprendido na emissão).
             'inscricao_municipal' => ($contexto->buscar()?->informar_im ?? true) ? $empresa->inscricao_municipal : null,
             'inscricao_municipal_cadastrada' => $empresa->inscricao_municipal,

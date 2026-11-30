@@ -13,6 +13,7 @@ use App\Integrations\Nfse\ResultadoEvento;
 use App\Integrations\Nfse\SituacaoConsultaDpsEnum;
 use App\Integrations\Nfse\SituacaoEmissaoEnum;
 use App\Services\Certificado\CredencialCertificado;
+use App\Services\Nfse\Evento\MontadorPedidoEvento;
 use App\Services\Nfse\LeitorXmlNfse;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -133,7 +134,7 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
     public function consultarEvento(string $chaveAcesso, string $tipoEvento, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ResultadoEvento
     {
         try {
-            // O cancelamento tem um único registro. Em homologação, a consulta exige o sequencial.
+            // Os eventos de cancelamento e substituição têm um único registro. A consulta exige o sequencial.
             $resposta = $this->cliente($ambiente, $credencial)->get('/nfse/'.rawurlencode($chaveAcesso).'/eventos/'.rawurlencode($tipoEvento).'/1');
         } catch (ConnectionException) {
             return new ResultadoEvento(ResultadoEvento::INCERTO);
@@ -156,7 +157,13 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
                 $conteudo = base64_decode($arquivo, true);
                 $xml = $conteudo === false ? null : $this->descompactar($conteudo);
             }
-            if ($xml !== null && (new LeitorXmlNfse)->eventoCancelamento($xml, $chaveAcesso) !== null) {
+            $leitor = new LeitorXmlNfse;
+            $valido = match ($tipoEvento) {
+                LeitorXmlNfse::EVENTO_SUBSTITUICAO => $leitor->chaveSubstitutaDoEvento($xml, $chaveAcesso) !== null,
+                MontadorPedidoEvento::TIPO_CANCELAMENTO => $xml !== null && $leitor->eventoCancelamento($xml, $chaveAcesso) !== null,
+                default => false,
+            };
+            if ($valido) {
                 return new ResultadoEvento(ResultadoEvento::REGISTRADO, $xml);
             }
         }

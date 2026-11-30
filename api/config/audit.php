@@ -1,9 +1,9 @@
 <?php
 
 use App\Models\Auditoria;
+use App\Support\Auditoria\UrlSemParametros;
 use OwenIt\Auditing\Models\Audit;
 use OwenIt\Auditing\Resolvers\IpAddressResolver;
-use OwenIt\Auditing\Resolvers\UrlResolver;
 use OwenIt\Auditing\Resolvers\UserAgentResolver;
 use OwenIt\Auditing\Resolvers\UserResolver;
 
@@ -52,7 +52,7 @@ return [
     'resolvers' => [
         'ip_address' => IpAddressResolver::class,
         'user_agent' => UserAgentResolver::class,
-        'url' => UrlResolver::class,
+        'url' => UrlSemParametros::class,
     ],
 
     /*

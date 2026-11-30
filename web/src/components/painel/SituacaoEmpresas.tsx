@@ -2,12 +2,12 @@ import { Link } from "react-router-dom";
 
 import { AvatarIniciais } from "@/components/shared/AvatarIniciais";
 import { cn } from "@/lib/utils";
-import type { Empresa } from "@/types";
+import type { EmpresaLista } from "@/types";
 
 export interface GrupoSituacao {
   nome: string;
   detalhe: string;
-  empresas: Empresa[];
+  empresas: EmpresaLista[];
   cor: "verde" | "laranja" | "azul" | "neutra";
   href: string;
 }

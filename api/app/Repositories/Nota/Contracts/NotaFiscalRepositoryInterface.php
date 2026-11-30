@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repositories\Nota\Contracts;
 
+use App\Enums\Empresa\AmbienteEmissaoEnum;
 use App\Enums\Nota\StatusNotaEnum;
 use App\Enums\Nota\TipoEventoNotaEnum;
 use App\Exceptions\Nota\NotaNaoEncontradaException;
@@ -43,7 +44,7 @@ interface NotaFiscalRepositoryInterface
      *
      * @return Collection<int, NotaFiscal>
      */
-    public function comDocumentosNoPeriodo(Empresa $empresa, CarbonImmutable $de, CarbonImmutable $ate, int $limite): Collection;
+    public function comDocumentosNoPeriodo(Empresa $empresa, AmbienteEmissaoEnum $ambiente, CarbonImmutable $de, CarbonImmutable $ate, int $apos, int $limite): Collection;
 
     /** Trava a linha (FOR UPDATE) fora do recorte da conta: uso de job. Chamar em transação. */
     public function travar(int $id): ?NotaFiscal;

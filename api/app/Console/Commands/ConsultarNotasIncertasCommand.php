@@ -36,8 +36,10 @@ class ConsultarNotasIncertasCommand extends Command
         $paradas->each(fn (int $id) => EmitirNotaJob::dispatch($id));
 
         $pendentes = NotaFiscal::query()->withoutGlobalScopes()
-            ->where(fn ($q) => $q->where('reconciliar_cancelamento_em', '<=', $agora)->orWhere('recuperar_xml_em', '<=', $agora))
-            ->orderByRaw('LEAST(reconciliar_cancelamento_em, recuperar_xml_em)')
+            ->where(fn ($q) => $q->where('reconciliar_cancelamento_em', '<=', $agora)
+                ->orWhere('recuperar_xml_em', '<=', $agora)
+                ->orWhere('recuperar_evento_substituicao_em', '<=', $agora))
+            ->orderByRaw('LEAST(reconciliar_cancelamento_em, recuperar_xml_em, recuperar_evento_substituicao_em)')
             ->limit($limite)->pluck('id');
         $pendentes->each(fn (int $id) => ReconciliarDocumentosNotaJob::dispatch($id));
 

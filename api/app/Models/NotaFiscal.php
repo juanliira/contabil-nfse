@@ -52,6 +52,9 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property ?Carbon $autorizada_em
  * @property ?int $emitida_por
  * @property ?Carbon $email_enviado_em
+ * @property ?Carbon $email_envio_iniciado_em
+ * @property ?string $evento_substituicao_caminho
+ * @property ?Carbon $recuperar_evento_substituicao_em
  * @property ?Carbon $cancelada_em
  * @property ?int $cancelada_por
  * @property ?string $motivo_cancelamento_codigo
@@ -84,7 +87,7 @@ class NotaFiscal extends Model implements Auditable
     ];
 
     /** Caminhos do bucket nunca saem em JSON: arquivo só por URL assinada. */
-    protected $hidden = ['xml_caminho', 'pdf_caminho', 'evento_cancelamento_caminho', 'cancelamento_pendente', 'dps_hash', 'dps_hash_anterior'];
+    protected $hidden = ['xml_caminho', 'pdf_caminho', 'evento_cancelamento_caminho', 'evento_substituicao_caminho', 'cancelamento_pendente', 'dps_hash', 'dps_hash_anterior'];
 
     protected array $auditInclude = ['status'];
 
@@ -108,12 +111,14 @@ class NotaFiscal extends Model implements Auditable
             'tentativas_consulta' => 'integer',
             'autorizada_em' => 'datetime',
             'email_enviado_em' => 'datetime',
+            'email_envio_iniciado_em' => 'datetime',
             'cancelada_em' => 'datetime',
             'primeiro_envio_em' => 'datetime',
             'bloquear_reenvio' => 'boolean',
             'cancelamento_pendente' => 'array',
             'reconciliar_cancelamento_em' => 'datetime',
             'recuperar_xml_em' => 'datetime',
+            'recuperar_evento_substituicao_em' => 'datetime',
         ];
     }
 

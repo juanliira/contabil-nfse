@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repositories\Nota;
 
+use App\Enums\Empresa\AmbienteEmissaoEnum;
 use App\Enums\Nota\StatusNotaEnum;
 use App\Enums\Nota\TipoEventoNotaEnum;
 use App\Exceptions\Nota\NotaNaoEncontradaException;
@@ -49,12 +50,15 @@ class NotaFiscalRepository implements NotaFiscalRepositoryInterface
             ->paginate(perPage: $porPagina, page: $pagina);
     }
 
-    public function comDocumentosNoPeriodo(Empresa $empresa, CarbonImmutable $de, CarbonImmutable $ate, int $limite): Collection
+    public function comDocumentosNoPeriodo(Empresa $empresa, AmbienteEmissaoEnum $ambiente, CarbonImmutable $de, CarbonImmutable $ate, int $apos, int $limite): Collection
     {
         return $empresa->notas()
             ->whereIn('status', [StatusNotaEnum::AUTORIZADA, StatusNotaEnum::CANCELADA, StatusNotaEnum::SUBSTITUIDA])
             ->whereBetween('competencia', [$de->toDateString(), $ate->toDateString()])
-            ->orderBy('competencia')->orderBy('id')
+            ->where('ambiente', $ambiente->value)
+            ->where('id', '>', $apos)
+            ->with(['eventos' => fn ($q) => $q->whereIn('tipo', [TipoEventoNotaEnum::CANCELADA->value, TipoEventoNotaEnum::SUBSTITUIDA->value])])
+            ->orderBy('id')
             ->limit($limite)
             ->get();
     }

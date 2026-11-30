@@ -168,7 +168,8 @@ function Detalhe({ contaId, empresaId, nota }: { contaId: string; empresaId: num
               </Campo>
             )}
             {nota.issRetido && <Campo rotulo="ISS">Retido pelo tomador</Campo>}
-            {nota.emailEnviadoEm && <Campo rotulo="E-mail ao tomador">Enviado em {dataHora(nota.emailEnviadoEm)}</Campo>}
+            {nota.emailEnvioIncerto && <Campo rotulo="E-mail da nota">Entrega não confirmada. Confira com os destinatários.</Campo>}
+            {nota.emailEnviadoEm && <Campo rotulo="E-mail da nota">Enviado em {dataHora(nota.emailEnviadoEm)}</Campo>}
           </dl>
 
           {nota.ambiente === "producao_restrita" && <p className="border-t px-5 py-3 text-[12.5px] text-muted-foreground sm:px-6">Nota do ambiente de testes da Receita: sem valor fiscal.</p>}

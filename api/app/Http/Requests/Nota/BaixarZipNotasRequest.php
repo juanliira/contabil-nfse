@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Nota;
 
+use App\Enums\Empresa\AmbienteEmissaoEnum;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class BaixarZipNotasRequest extends FormRequest
@@ -18,6 +20,8 @@ class BaixarZipNotasRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'ambiente' => ['sometimes', Rule::enum(AmbienteEmissaoEnum::class)],
+            'apos' => ['sometimes', 'integer', 'min:1'],
             'de' => ['required', 'date_format:Y-m-d'],
             'ate' => ['required', 'date_format:Y-m-d', 'after_or_equal:de'],
         ];

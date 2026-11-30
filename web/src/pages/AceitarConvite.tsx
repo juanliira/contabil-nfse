@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
@@ -27,13 +27,20 @@ type Dados = z.infer<typeof schema>;
 
 export default function AceitarConvite() {
   const [params] = useSearchParams();
-  const token = params.get("token") ?? "";
+  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("token") ?? params.get("token") ?? "");
+  const chaveConvite = useId();
+
+  useEffect(() => {
+    if (token) window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, [token]);
   const { entrarComUsuario } = useAuth();
   const navigate = useNavigate();
   const [erro, setErro] = useState("");
 
   const convite = useQuery({
-    queryKey: ["convite", token],
+    queryKey: ["convite", chaveConvite],
+    gcTime: 0,
+    refetchOnWindowFocus: false,
     queryFn: () => authService.validarConvite(token),
     enabled: token !== "",
     retry: false,

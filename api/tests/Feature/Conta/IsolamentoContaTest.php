@@ -94,6 +94,21 @@ class IsolamentoContaTest extends TestCase
     }
 
     #[Test]
+    public function equipe_so_le_clientes_do_proprio_escritorio(): void
+    {
+        $dono = $this->criarUsuario(PapelEnum::DONO);
+        $equipe = $this->criarUsuario(PapelEnum::EQUIPE, $dono->conta);
+        $cliente = $this->criarUsuario(PapelEnum::CLIENTE, $dono->conta);
+        Sanctum::actingAs($equipe);
+        $url = $this->urlConta($dono->conta, '/usuarios');
+
+        $this->getJson($url)->assertOk()->assertJsonCount(1, 'payload')->assertJsonPath('payload.0.id', $cliente->id);
+        $this->getJson($url.'?tipo=escritorio')->assertOk()->assertJsonPath('payload.0.id', $cliente->id);
+        $this->getJson($url.'/'.$dono->id)->assertNotFound();
+        $this->getJson($url.'/'.$cliente->id)->assertOk();
+    }
+
+    #[Test]
     public function lista_filtra_por_lado_escritorio_ou_cliente(): void
     {
         $dono = $this->criarUsuario(PapelEnum::DONO);

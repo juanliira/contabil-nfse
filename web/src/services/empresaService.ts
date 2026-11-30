@@ -1,6 +1,6 @@
 import { api } from "@/lib/api";
 import { toApiError } from "@/lib/apiError";
-import type { AmbienteEmissao, AnexoSimples, Atividade, DadosCnpj, Empresa, Endereco, RespostaApi, RespostaListaApi, TextoDescricao } from "@/types";
+import type { AmbienteEmissao, AnexoSimples, Atividade, DadosCnpj, Empresa, EmpresaLista, Endereco, RespostaApi, RespostaListaApi, TextoDescricao } from "@/types";
 
 export interface FiltrosEmpresas {
   busca?: string;
@@ -42,9 +42,9 @@ export interface DadosTexto {
 const base = (contaId: string) => `/api/conta/${contaId}/empresas`;
 
 class EmpresaService {
-  async listar(contaId: string, filtros: FiltrosEmpresas = {}): Promise<RespostaListaApi<Empresa>> {
+  async listar(contaId: string, filtros: FiltrosEmpresas = {}): Promise<RespostaListaApi<EmpresaLista>> {
     try {
-      const { data } = await api.get<RespostaListaApi<Empresa>>(base(contaId), {
+      const { data } = await api.get<RespostaListaApi<EmpresaLista>>(base(contaId), {
         params: { ...filtros, ativa: filtros.ativa === undefined ? undefined : filtros.ativa ? 1 : 0 },
       });
       return data;

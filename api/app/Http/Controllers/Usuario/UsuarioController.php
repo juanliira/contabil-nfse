@@ -6,6 +6,9 @@ namespace App\Http\Controllers\Usuario;
 
 use App\Data\Usuario\AtualizarUsuarioData;
 use App\Data\Usuario\ConvidarUsuarioData;
+use App\Enums\Permissao\PermissoesEnum;
+use App\Enums\Usuario\TipoUsuarioEnum;
+use App\Exceptions\Usuario\UsuarioNaoEncontradoException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Usuario\AtualizarUsuarioRequest;
 use App\Http\Requests\Usuario\ConvidarUsuarioRequest;
@@ -34,7 +37,8 @@ class UsuarioController extends Controller
             filtros: [
                 'busca' => $request->input('busca'),
                 'status' => $request->input('status'),
-                'tipo' => $request->input('tipo'),
+                'tipo' => $request->user()->hasPermissionTo(PermissoesEnum::EQUIPE_GERENCIAR->value)
+                    ? $request->input('tipo') : TipoUsuarioEnum::CLIENTE->value,
             ],
             pagina: $pagina,
             porPagina: $porPagina,
@@ -51,7 +55,11 @@ class UsuarioController extends Controller
 
     public function show(Request $request, string $contaExternalId, int $usuarioId): JsonResponse
     {
-        $usuario = $this->usuarioService->buscar($usuarioId)->load('roles');
+        $usuario = $this->usuarioService->buscar($usuarioId);
+        if ($usuario->ehDoEscritorio() && !$request->user()->hasPermissionTo(PermissoesEnum::EQUIPE_GERENCIAR->value)) {
+            throw new UsuarioNaoEncontradoException;
+        }
+        $usuario->load('roles');
 
         return ApiResponseFactory::success(
             dados: UsuarioResource::make($usuario),

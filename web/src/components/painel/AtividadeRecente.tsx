@@ -13,7 +13,7 @@ import { competenciaCurta } from "@/lib/notas";
 import { queryKeys } from "@/lib/queryKeys";
 import { cn } from "@/lib/utils";
 import { painelService } from "@/services/painelService";
-import type { NotaFiscal } from "@/types";
+import type { NotaLista } from "@/types";
 
 type Filtro = "notas" | "arquivos";
 
@@ -21,7 +21,7 @@ type Filtro = "notas" | "arquivos";
  * Atividade recente (D19): as últimas notas e as guias e documentos enviados, com
  * filtro. Só o que existe; vazio diz que não há nada.
  */
-export function AtividadeRecente({ contaId, notas, empresaId }: { contaId: string; notas: NotaFiscal[]; empresaId?: number }) {
+export function AtividadeRecente({ contaId, notas, empresaId }: { contaId: string; notas: NotaLista[]; empresaId?: number }) {
   const { can } = usePermissao();
   const veArquivos = contaId !== "" && (can("guias.ver") || can("documentos.ver"));
   const [filtro, setFiltro] = useState<Filtro>("notas");

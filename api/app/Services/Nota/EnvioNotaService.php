@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Nota;
 
+use App\Enums\Conta\StatusContaEnum;
 use App\Enums\Nota\StatusNotaEnum;
 use App\Enums\Nota\TipoEventoNotaEnum;
+use App\Enums\Permissao\PermissoesEnum;
 use App\Exceptions\BusinessException;
 use App\Exceptions\NotFoundException;
 use App\Integrations\Nfse\ErroSefin;
@@ -14,8 +16,10 @@ use App\Integrations\Nfse\SituacaoConsultaDpsEnum;
 use App\Integrations\Nfse\SituacaoEmissaoEnum;
 use App\Jobs\Nota\EmitirNotaJob;
 use App\Jobs\Nota\GerarDanfseJob;
+use App\Models\Conta;
 use App\Models\Empresa;
 use App\Models\NotaFiscal;
+use App\Models\User;
 use App\Repositories\Nota\Contracts\NotaFiscalRepositoryInterface;
 use App\Services\Midia\MidiaService;
 use App\Services\Nfse\ContextoEmissao;
@@ -35,6 +39,8 @@ use Illuminate\Support\Facades\Storage;
  */
 final readonly class EnvioNotaService
 {
+    private const string AUTORIZACAO_REVOGADA = 'A autorização para emitir deixou de ser válida. Confira o acesso do responsável e a configuração da empresa.';
+
     public const string CODIGO_MUNICIPIO_FORA = 'MUNICIPIO_FORA_EMISSOR_NACIONAL';
 
     public function __construct(
@@ -60,6 +66,16 @@ final readonly class EnvioNotaService
         }
 
         $empresa = Empresa::query()->withoutGlobalScopes()->findOrFail($nota->empresa_id);
+
+        if (!$this->podeEnviar($nota, $empresa)) {
+            $this->comTrava($nota->id, StatusNotaEnum::PROCESSANDO, function (NotaFiscal $travada): void {
+                if ($travada->enviada_em === null) {
+                    $this->rejeitar($travada, [new ErroSefin('AUTORIZACAO_EMISSAO_REVOGADA', self::AUTORIZACAO_REVOGADA)]);
+                }
+            });
+
+            return;
+        }
 
         try {
             if ($this->municipioForaDoEmissorNacional($empresa, $nota)) {
@@ -104,11 +120,44 @@ final readonly class EnvioNotaService
         $this->aplicarResultado($nota->id, $resultado);
     }
 
+    private function podeEnviar(NotaFiscal $nota, Empresa $empresa): bool
+    {
+        if (!$empresa->ativa || $empresa->ambiente_emissao !== $nota->ambiente
+            || $empresa->cnpj !== $nota->dados_fiscais['cnpj_prestador']
+            || Conta::query()->find($nota->conta_id)?->status !== StatusContaEnum::ATIVA) {
+            return false;
+        }
+
+        $autor = User::query()->withoutGlobalScope('conta')->where('conta_id', $nota->conta_id)->find($nota->emitida_por);
+        if ($autor === null || !$autor->estaAtivo() || !$autor->hasVerifiedEmail()
+            || $autor->precisaConfigurarDuasEtapas()) {
+            return false;
+        }
+
+        $anterior = getPermissionsTeamId();
+        setPermissionsTeamId($nota->conta_id);
+        try {
+            $permissao = $nota->substitui_nota_id === null ? PermissoesEnum::NOTAS_EMITIR : PermissoesEnum::NOTAS_CANCELAR;
+
+            return $autor->hasPermissionTo($permissao->value)
+                && ($autor->ehDoEscritorio() || $empresa->usuarios()->whereKey($autor->id)->exists());
+        } finally {
+            setPermissionsTeamId($anterior);
+        }
+    }
+
     private function registrarTentativa(NotaFiscal $nota, DpsAssinada $dps): bool
     {
         return $this->comTrava($nota->id, StatusNotaEnum::PROCESSANDO, function (NotaFiscal $n) use ($nota, $dps): bool {
             if ($n->enviada_em?->getTimestamp() !== $nota->enviada_em?->getTimestamp()
                 || $n->dps_hash !== $nota->dps_hash || $n->correcao_im_dps !== $nota->correcao_im_dps) {
+                return false;
+            }
+
+            $empresa = Empresa::query()->withoutGlobalScopes()->findOrFail($n->empresa_id);
+            if (!$this->podeEnviar($n, $empresa)) {
+                $this->rejeitar($n, [new ErroSefin('AUTORIZACAO_EMISSAO_REVOGADA', self::AUTORIZACAO_REVOGADA)]);
+
                 return false;
             }
 
@@ -144,13 +193,15 @@ final readonly class EnvioNotaService
             $consulta = null;
         }
 
-        $this->comTrava($nota->id, StatusNotaEnum::INCERTA, function (NotaFiscal $n) use ($consulta): void {
+        $this->comTrava($nota->id, StatusNotaEnum::INCERTA, function (NotaFiscal $n) use ($consulta, $empresa): void {
             $situacao = $consulta?->situacao ?? SituacaoConsultaDpsEnum::SEM_RESPOSTA;
             $this->notas->registrarEvento($n, TipoEventoNotaEnum::CONSULTADA, $n->status, $n->status, ['resultado' => $situacao->value]);
 
             match ($situacao) {
                 SituacaoConsultaDpsEnum::GEROU_NFSE => $this->autorizar($n, $consulta->resultado),
-                SituacaoConsultaDpsEnum::NAO_ENCONTRADA => !$n->bloquear_reenvio && $this->proximaConsulta(0, $n->primeiro_envio_em ?? $n->enviada_em) !== null
+                SituacaoConsultaDpsEnum::NAO_ENCONTRADA => !$n->bloquear_reenvio
+                    && $this->podeEnviar($n, $empresa->refresh())
+                    && $this->proximaConsulta(0, $n->primeiro_envio_em ?? $n->enviada_em) !== null
                     ? $this->reenviar($n)
                     : $this->agendarNovaConsulta($n),
                 SituacaoConsultaDpsEnum::SEM_RESPOSTA => $this->agendarNovaConsulta($n),
@@ -281,6 +332,51 @@ final readonly class EnvioNotaService
         return ['xml_caminho' => $caminho, 'numero_nfse' => $lido['numero'], 'valor_liquido' => $lido['valorLiquido'], 'recuperar_xml_em' => null];
     }
 
+    public function recuperarEventoSubstituicao(int $notaId): void
+    {
+        $nota = NotaFiscal::query()->withoutGlobalScopes()->find($notaId);
+        if ($nota === null || $nota->status !== StatusNotaEnum::SUBSTITUIDA || $nota->chave_acesso === null
+            || $nota->recuperar_evento_substituicao_em === null || $nota->recuperar_evento_substituicao_em->isFuture()) {
+            return;
+        }
+
+        $chaveSubstituta = NotaFiscal::query()->withoutGlobalScopes()
+            ->where('conta_id', $nota->conta_id)
+            ->where('empresa_id', $nota->empresa_id)
+            ->where('ambiente', $nota->ambiente->value)
+            ->where('substitui_nota_id', $nota->id)
+            ->whereNotNull('chave_acesso')
+            ->value('chave_acesso');
+
+        $xml = null;
+        if ($chaveSubstituta !== null) {
+            $empresa = Empresa::query()->withoutGlobalScopes()->findOrFail($nota->empresa_id);
+            try {
+                $resultado = $this->emissao->consultarSubstituicao($empresa, $nota->chave_acesso, $nota->ambiente);
+                $xml = $resultado->registrado() ? $resultado->xmlEvento : null;
+            } catch (BusinessException|NotFoundException) {
+                // O agendador tenta novamente se a credencial voltar a ficar disponível.
+            }
+        }
+        $eventoValido = $xml !== null && $this->leitorXml->chaveSubstitutaDoEvento($xml, $nota->chave_acesso) === $chaveSubstituta;
+
+        $this->comTrava($notaId, StatusNotaEnum::SUBSTITUIDA, function (NotaFiscal $atual) use ($eventoValido, $xml, $chaveSubstituta): void {
+            if ($atual->recuperar_evento_substituicao_em === null || $atual->recuperar_evento_substituicao_em->isFuture()) {
+                return;
+            }
+
+            $campos = ['recuperar_evento_substituicao_em' => $chaveSubstituta === null ? null : now()->addMinutes(15)];
+            if ($eventoValido) {
+                $caminho = "contas/{$atual->conta_id}/empresas/{$atual->empresa_id}/notas/{$atual->id}/evento-substituicao.xml";
+                if (Storage::disk(MidiaService::disco())->put($caminho, $xml)) {
+                    $campos = ['evento_substituicao_caminho' => $caminho, 'recuperar_evento_substituicao_em' => null];
+                }
+            }
+
+            $this->notas->atualizar($atual, $campos);
+        });
+    }
+
     /** RN7: autorizada a nova, a Sefin cancelou a anterior por substituição; aqui ela vira `substituida`. */
     private function marcarSubstituida(int $originalId, int $novaId): void
     {
@@ -289,7 +385,10 @@ final readonly class EnvioNotaService
             return;
         }
 
-        $this->transicao->aplicar($original, StatusNotaEnum::SUBSTITUIDA, TipoEventoNotaEnum::SUBSTITUIDA, ['pdf_caminho' => null], ['substituta' => $novaId]);
+        $this->transicao->aplicar($original, StatusNotaEnum::SUBSTITUIDA, TipoEventoNotaEnum::SUBSTITUIDA, [
+            'pdf_caminho' => null,
+            'recuperar_evento_substituicao_em' => now(),
+        ], ['substituta' => $novaId]);
         GerarDanfseJob::dispatch($original->id, enviarEmail: false)->afterCommit();
     }
 

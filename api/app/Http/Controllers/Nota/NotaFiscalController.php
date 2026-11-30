@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Nota;
 
 use App\Data\Nota\EmitirNotaData;
+use App\Enums\Empresa\AmbienteEmissaoEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Nota\BaixarZipNotasRequest;
 use App\Http\Requests\Nota\CancelarNotaRequest;
@@ -14,6 +15,7 @@ use App\Http\Requests\Nota\ListarNotasRequest;
 use App\Http\Requests\Nota\SubstituirNotaRequest;
 use App\Http\Resources\Nota\EstimativaResource;
 use App\Http\Resources\Nota\NotaFiscalResource;
+use App\Http\Resources\Nota\NotaListaResource;
 use App\Http\Resources\Nota\TomadorResource;
 use App\Http\Responses\ApiResponseFactory;
 use App\Services\Empresa\Contracts\EmpresaServiceInterface;
@@ -41,7 +43,7 @@ class NotaFiscalController extends Controller
         $resultado = $this->notaService->listar($empresa, $request->only(['status', 'de', 'ate', 'busca']), (int) $request->input('page', 1), $porPagina);
 
         return ApiResponseFactory::successList(
-            itens: NotaFiscalResource::collection($resultado->items()),
+            itens: NotaListaResource::collection($resultado->items()),
             mensagem: 'Notas listadas.',
             totalItens: $resultado->total(),
             paginaAtual: $resultado->currentPage(),
@@ -57,7 +59,7 @@ class NotaFiscalController extends Controller
         $resultado = $this->notaService->listarVisiveis($request->user(), $filtros, (int) $request->input('page', 1), $porPagina);
 
         return ApiResponseFactory::successList(
-            itens: NotaFiscalResource::collection($resultado->items()),
+            itens: NotaListaResource::collection($resultado->items()),
             mensagem: 'Notas listadas.',
             totalItens: $resultado->total(),
             paginaAtual: $resultado->currentPage(),
@@ -70,13 +72,23 @@ class NotaFiscalController extends Controller
         $empresa = $this->empresaService->buscar($request->user(), $empresaId);
         $de = CarbonImmutable::parse((string) $request->validated('de'));
         $ate = CarbonImmutable::parse((string) $request->validated('ate'));
-        $nome = "notas-{$empresa->cnpj}-{$de->format('Ymd')}-{$ate->format('Ymd')}.zip";
+        $ambiente = $request->enum('ambiente', AmbienteEmissaoEnum::class) ?? $empresa->ambiente_emissao;
+        $apos = $request->integer('apos');
+        ['itens' => $notas, 'proximo' => $proximo] = $this->notaService->prepararZip($empresa, $ambiente, $de, $ate, $apos);
+        $nome = "notas-{$empresa->cnpj}-{$ambiente->value}-{$de->format('Ymd')}-{$ate->format('Ymd')}-{$apos}.zip";
+        $cabecalhos = ['Content-Type' => 'application/zip', 'Cache-Control' => 'no-store'];
+        if ($proximo !== null) {
+            $cabecalhos['X-Proximo-Cursor'] = (string) $proximo;
+        }
 
-        return response()->streamDownload(function () use ($empresa, $de, $ate): void {
+        return response()->streamDownload(function () use ($notas, $proximo): void {
             $saida = fopen('php://output', 'wb');
-            $this->notaService->escreverZip($empresa, $de, $ate, $saida);
-            fclose($saida);
-        }, $nome, ['Content-Type' => 'application/zip', 'Cache-Control' => 'no-store']);
+            try {
+                $this->notaService->escreverZip($notas, $proximo, $saida);
+            } finally {
+                fclose($saida);
+            }
+        }, $nome, $cabecalhos);
     }
 
     public function store(EmitirNotaRequest $request, string $contaExternalId, int $empresaId): JsonResponse

@@ -184,6 +184,10 @@ export interface PendenciaEmpresa {
   mensagem: string;
 }
 
+export type EmpresaLista = Pick<Empresa, "id" | "cnpj" | "razaoSocial" | "nomeExibicao" | "municipioNome" | "uf" | "anexoSimples" | "ambienteEmissao" | "ativa" | "pendencias" | "podeEmitir"> & {
+  certificado: Pick<Certificado, "validoAte" | "vencido" | "diasParaVencer"> | null;
+};
+
 export interface Empresa {
   id: number;
   cnpj: string;
@@ -273,6 +277,17 @@ export interface EventoNota {
   em: string;
 }
 
+export type NotaLista = Pick<NotaFiscal, "id" | "status" | "ambiente" | "numeroNfse" | "numeroDps" | "competencia" | "valorServico"> & {
+  tomador: { nome: string } | null;
+  empresa?: { id: number; nome: string };
+};
+
+export interface NotaPendencia {
+  id: number;
+  empresa: { id: number; nome: string };
+  codigoRejeicao: string | null;
+}
+
 export interface NotaFiscal {
   id: number;
   referencia: string;
@@ -300,6 +315,7 @@ export interface NotaFiscal {
   substituiNotaId: number | null;
   temXml: boolean;
   temPdf: boolean;
+  emailEnvioIncerto: boolean;
   emailEnviadoEm: string | null;
   autorizadaEm: string | null;
   criadaEm: string;
@@ -375,9 +391,9 @@ export interface ResumoCarteira {
   historico: (TotalMes & { competencia: string })[];
   incertas: number;
   agendamentosComFalha: AgendamentoNota[];
-  rejeitadas: NotaFiscal[];
-  incertasSemResposta: NotaFiscal[];
-  recentes: NotaFiscal[];
+  rejeitadas: NotaPendencia[];
+  incertasSemResposta: NotaPendencia[];
+  recentes: NotaLista[];
 }
 
 /** Serviço da lista nacional da NFS-e (catálogo oficial, Etapa 4B). */

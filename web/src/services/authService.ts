@@ -177,7 +177,7 @@ class AuthService {
 
   async validarConvite(token: string): Promise<InfoConvite> {
     try {
-      const { data } = await api.get<RespostaApi<InfoConvite>>("/api/auth/convite", { params: { token } });
+      const { data } = await api.post<RespostaApi<InfoConvite>>("/api/auth/convite", { token });
       return data.payload;
     } catch (erro) {
       throw toApiError(erro, "Convite inválido ou expirado.");

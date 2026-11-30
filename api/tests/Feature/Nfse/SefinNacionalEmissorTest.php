@@ -238,6 +238,22 @@ class SefinNacionalEmissorTest extends TestCase
         }
     }
 
+    #[Test]
+    public function consulta_evento_de_substituicao_pela_chave_da_nota_original(): void
+    {
+        $xml = '<evento xmlns="http://www.sped.fazenda.gov.br/nfse"><infEvento Id="EVT'.self::CHAVE.'105102001">'
+            .'<pedRegEvento><infPedReg><chNFSe>'.self::CHAVE.'</chNFSe><e105102><chSubstituta>'.str_repeat('9', 50)
+            .'</chSubstituta></e105102></infPedReg></pedRegEvento></infEvento></evento>';
+        Http::fake([self::URL.'/nfse/'.self::CHAVE.'/eventos/105102/1' => Http::sequence()
+            ->push(['eventoXmlGZipB64' => self::gzB64(self::xmlEvento())])
+            ->push(['eventoXmlGZipB64' => self::gzB64($xml)])]);
+
+        $emissor = new SefinNacionalEmissor;
+        $ambiente = AmbienteEmissaoEnum::PRODUCAO_RESTRITA;
+        $this->assertSame('incerto', $emissor->consultarEvento(self::CHAVE, '105102', $ambiente, self::$credencial)->situacao);
+        $this->assertSame($xml, $emissor->consultarEvento(self::CHAVE, '105102', $ambiente, self::$credencial)->xmlEvento);
+    }
+
     private static function xmlEvento(): string
     {
         return '<evento xmlns="http://www.sped.fazenda.gov.br/nfse"><infEvento Id="EVT'.self::CHAVE.'101101001">'

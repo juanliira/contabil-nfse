@@ -111,6 +111,11 @@ final readonly class EmissaoDpsService
         return $this->emissor->consultarEvento($chave, MontadorPedidoEvento::TIPO_CANCELAMENTO, $ambiente, $this->certificados->credencialParaAssinar($empresa));
     }
 
+    public function consultarSubstituicao(Empresa $empresa, string $chave, AmbienteEmissaoEnum $ambiente): ResultadoEvento
+    {
+        return $this->emissor->consultarEvento($chave, LeitorXmlNfse::EVENTO_SUBSTITUICAO, $ambiente, $this->certificados->credencialParaAssinar($empresa));
+    }
+
     /**
      * D15: o município da empresa emite pelo Emissor Nacional? Pergunta ao ADN com o
      * certificado da empresa. Sem ele a Sefin recusa com E0039. null = sem resposta.

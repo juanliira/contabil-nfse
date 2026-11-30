@@ -46,7 +46,7 @@ import { formatarTelefone } from "@/lib/validations";
 import { contaService } from "@/services/contaService";
 import { guiaService } from "@/services/guiaService";
 import { notaService } from "@/services/notaService";
-import type { AgendamentoNota, Empresa, Guia, ResumoEmpresa } from "@/types";
+import type { AgendamentoNota, EmpresaLista, Guia, ResumoEmpresa } from "@/types";
 
 const DIAS_ALERTA_CERTIFICADO = 30;
 /** §7.5: o cliente vê as guias que vencem nos próximos 30 dias. */
@@ -86,7 +86,7 @@ function mesAnteriorDe(competencia: string): string {
 }
 
 /** Vencimentos da empresa nos próximos 30 dias: guias a pagar e o certificado. */
-function proximosDa(empresa: Empresa, guias: Guia[]): Proximo[] {
+function proximosDa(empresa: EmpresaLista, guias: Guia[]): Proximo[] {
   const lista: Proximo[] = guias
     .filter((g) => g.situacao !== "paga" && diasAte(g.vencimento) <= DIAS_GUIA_A_PAGAR)
     .sort((a, b) => a.vencimento.localeCompare(b.vencimento))
@@ -162,7 +162,7 @@ function Colunas({ principal, lateral }: { principal: ReactNode; lateral: ReactN
 
 /* ------------------------------------------------------------------ Escritório */
 
-function useResumoEmpresa(contaId: string, empresa: Empresa | null) {
+function useResumoEmpresa(contaId: string, empresa: EmpresaLista | null) {
   return useQuery({
     queryKey: queryKeys.notas.resumoEmpresa(contaId, empresa?.id ?? 0),
     queryFn: () => notaService.resumoEmpresa(contaId, empresa?.id ?? 0),
@@ -170,7 +170,7 @@ function useResumoEmpresa(contaId: string, empresa: Empresa | null) {
   });
 }
 
-function useGuiasDa(contaId: string, empresa: Empresa | null, habilitado: boolean) {
+function useGuiasDa(contaId: string, empresa: EmpresaLista | null, habilitado: boolean) {
   const filtros = { empresaId: empresa?.id };
   return useQuery({
     queryKey: queryKeys.guias.lista(contaId, filtros),
@@ -179,11 +179,11 @@ function useGuiasDa(contaId: string, empresa: Empresa | null, habilitado: boolea
   });
 }
 
-function certificadoVencendo(e: Empresa): boolean {
+function certificadoVencendo(e: EmpresaLista): boolean {
   return e.certificado !== null && !e.certificado.vencido && e.certificado.diasParaVencer <= DIAS_ALERTA_CERTIFICADO;
 }
 
-function precisaAtencao(e: Empresa): boolean {
+function precisaAtencao(e: EmpresaLista): boolean {
   return e.ativa && (e.pendencias.length > 0 || certificadoVencendo(e));
 }
 
@@ -323,7 +323,7 @@ function PainelEscritorio() {
             key={`rejeitada-${n.id}`}
             icone={XCircle}
             titulo={`Nota recusada: ${n.empresa?.nome ?? ""}`}
-            detalhe={n.rejeicao?.erros[0]?.descricao ?? n.rejeicao?.mensagem ?? "A Receita recusou a nota."}
+            detalhe={n.codigoRejeicao ? `Código ${n.codigoRejeicao}. Abra a nota para ver o motivo.` : "Abra a nota para ver o motivo."}
             acao={{ rotulo: "Ver a nota", href: `/notas/${n.empresa?.id}/${n.id}` }}
           />
         ))}

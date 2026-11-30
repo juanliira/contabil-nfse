@@ -35,7 +35,7 @@ class ConviteUsuarioMail extends Mailable implements ShouldQueue
                 'nomeUsuario' => $this->nomeUsuario,
                 'nomeConta' => $this->nomeConta,
                 'nomeQuemConvidou' => $this->nomeQuemConvidou,
-                'link' => config('app.frontend_url').'/aceitar-convite?token='.$this->token,
+                'link' => config('app.frontend_url').'/aceitar-convite#token='.rawurlencode($this->token),
                 'validadeHoras' => (int) config('auth.convite_expiracao_horas', 72),
             ],
         );

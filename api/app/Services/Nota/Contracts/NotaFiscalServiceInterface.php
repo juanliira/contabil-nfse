@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Nota\Contracts;
 
 use App\Data\Nota\EmitirNotaData;
+use App\Enums\Empresa\AmbienteEmissaoEnum;
 use App\Exceptions\Nota\DadosNotaInvalidosException;
 use App\Exceptions\Nota\DanfseIndisponivelException;
 use App\Exceptions\Nota\EmpresaNaoPodeEmitirException;
@@ -53,12 +54,16 @@ interface NotaFiscalServiceInterface
      */
     public function listarVisiveis(User $usuario, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator;
 
+    /** @return array{itens: Collection<int, NotaFiscal>, proximo: ?int} */
+    public function prepararZip(Empresa $empresa, AmbienteEmissaoEnum $ambiente, CarbonImmutable $de, CarbonImmutable $ate, int $apos): array;
+
     /**
      * ZIP com XML e PDF das notas do período, escrito direto em `$saida` (sem arquivo temporário).
      *
+     * @param  Collection<int, NotaFiscal>  $notas
      * @param  resource  $saida
      */
-    public function escreverZip(Empresa $empresa, CarbonImmutable $de, CarbonImmutable $ate, $saida): void;
+    public function escreverZip(Collection $notas, ?int $proximo, $saida): void;
 
     /**
      * @throws NotaNaoEncontradaException

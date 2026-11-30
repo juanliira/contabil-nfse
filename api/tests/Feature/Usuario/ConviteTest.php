@@ -57,7 +57,9 @@ class ConviteTest extends TestCase
         $convidado = User::query()->withoutGlobalScope('conta')->where('email', 'joao@x.com')->firstOrFail();
         $this->assertSame($equipe->conta_id, $convidado->conta_id);
         $this->assertNull($convidado->password);
-        Mail::assertQueued(ConviteUsuarioMail::class, fn ($m) => $m->hasTo('joao@x.com'));
+        Mail::assertQueued(ConviteUsuarioMail::class, fn (ConviteUsuarioMail $m) => $m->hasTo('joao@x.com')
+            && parse_url($m->content()->with['link'], PHP_URL_QUERY) === null
+            && parse_url($m->content()->with['link'], PHP_URL_FRAGMENT) === 'token='.rawurlencode($m->token));
     }
 
     #[Test]
@@ -69,7 +71,13 @@ class ConviteTest extends TestCase
         $token = $this->tokenDoConvite();
         $this->app['auth']->forgetGuards();
 
-        $this->getJson('/api/auth/convite?token='.urlencode($token))
+        $this->postJson('/api/auth/convite?token='.rawurlencode($token))
+            ->assertUnprocessable()->assertJsonValidationErrorFor('token', 'erro.detalhes');
+        $this->postJson('/api/auth/aceitar-convite?token='.rawurlencode($token), [
+            'senha' => 'novaSenha123', 'senha_confirmation' => 'novaSenha123', 'aceiteTermos' => true,
+        ])->assertUnprocessable()->assertJsonValidationErrorFor('token', 'erro.detalhes');
+
+        $this->postJson('/api/auth/convite', ['token' => $token])
             ->assertOk()
             ->assertJsonPath('payload.email', 'joao@x.com')
             ->assertJsonPath('payload.tipo', 'cliente')

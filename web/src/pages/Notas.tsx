@@ -22,9 +22,8 @@ import { useErroApi } from "@/hooks/useErroApi";
 import { usePermissao } from "@/hooks/usePermissao";
 import { competenciaCurta, mesDe } from "@/lib/notas";
 import { queryKeys } from "@/lib/queryKeys";
-import { formatarDocumento } from "@/lib/validations";
 import { notaService, salvarArquivo, type FiltrosNotas } from "@/services/notaService";
-import type { StatusNota as Status } from "@/types";
+import type { AmbienteEmissao, StatusNota as Status } from "@/types";
 
 const STATUS: { valor: Status; rotulo: string }[] = [
   { valor: "autorizada", rotulo: "Autorizadas" },
@@ -182,7 +181,6 @@ export default function Notas() {
                       <span className="block truncate font-medium text-foreground">{n.tomador?.nome ?? "Sem tomador identificado"}</span>
                       <span className="block truncate text-[13px] text-muted-foreground">
                         {n.numeroNfse ? <span className="ident">Nº {n.numeroNfse}</span> : <span className="ident">DPS {n.numeroDps}</span>}
-                        {n.tomador && <span className="ident"> · {formatarDocumento(n.tomador.documento)}</span>}
                         {!ehCliente && n.empresa && <span> · {n.empresa.nome}</span>}
                       </span>
                     </span>
@@ -220,22 +218,25 @@ export default function Notas() {
         </nav>
       )}
 
-      {zipAberto && empresaDoZip && <ZipDialog contaId={contaId} empresaId={empresaDoZip} onFechar={() => setZipAberto(false)} />}
+      {zipAberto && empresaDoZip && <ZipDialog contaId={contaId} empresaId={empresaDoZip} ambienteInicial={empresas.find((e) => e.id === empresaDoZip)?.ambienteEmissao ?? "producao"} onFechar={() => setZipAberto(false)} />}
     </MainLayout>
   );
 }
 
 /** ZIP com XML e PDF das notas do período (M4). */
-function ZipDialog({ contaId, empresaId, onFechar }: { contaId: string; empresaId: number; onFechar: () => void }) {
+function ZipDialog({ contaId, empresaId, ambienteInicial, onFechar }: { contaId: string; empresaId: number; ambienteInicial: AmbienteEmissao; onFechar: () => void }) {
   const mostrarErro = useErroApi();
-  const [periodo, setPeriodo] = useState(mesDe());
+  const [periodo, setPeriodo] = useState(() => ({ ...mesDe(), ambiente: ambienteInicial }));
+  const [cursor, setCursor] = useState<string>();
   const [baixando, setBaixando] = useState(false);
 
   const baixar = async () => {
     setBaixando(true);
     try {
-      salvarArquivo(await notaService.zip(contaId, empresaId, periodo.de, periodo.ate), `notas-${periodo.de}-a-${periodo.ate}.zip`);
-      onFechar();
+      const { arquivo, proximo } = await notaService.zip(contaId, empresaId, periodo, cursor);
+      salvarArquivo(arquivo, `notas-${periodo.ambiente}-${periodo.de}-a-${periodo.ate}-${cursor ? `apos-${cursor}` : "inicio"}.zip`);
+      setCursor(proximo);
+      if (!proximo) onFechar();
     } catch (erro) {
       mostrarErro(erro, { titulo: "Não foi possível baixar" });
     } finally {
@@ -248,16 +249,29 @@ function ZipDialog({ contaId, empresaId, onFechar }: { contaId: string; empresaI
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Baixar notas do período</DialogTitle>
-          <DialogDescription>XMLs e PDFs disponíveis, organizados por mês. Confira o arquivo PENDENCIAS.txt se ele aparecer no ZIP.</DialogDescription>
+          <DialogDescription>O ZIP reúne os XMLs, PDFs e eventos disponíveis. Confira o arquivo PENDENCIAS.txt se ele aparecer.</DialogDescription>
         </DialogHeader>
+        <div className="space-y-1.5">
+          <Label htmlFor="zip-ambiente">Ambiente</Label>
+          <Select value={periodo.ambiente} disabled={baixando} onValueChange={(ambiente: AmbienteEmissao) => {
+            setCursor(undefined);
+            setPeriodo((p) => ({ ...p, ambiente }));
+          }}>
+            <SelectTrigger id="zip-ambiente"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="producao">Produção</SelectItem>
+              <SelectItem value="producao_restrita">Produção restrita (testes)</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="zip-de">De</Label>
-            <Input id="zip-de" type="date" value={periodo.de} onChange={(e) => setPeriodo((p) => ({ ...p, de: e.target.value }))} />
+            <Input id="zip-de" type="date" value={periodo.de} disabled={baixando} onChange={(e) => { setCursor(undefined); setPeriodo((p) => ({ ...p, de: e.target.value })); }} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="zip-ate">Até</Label>
-            <Input id="zip-ate" type="date" value={periodo.ate} onChange={(e) => setPeriodo((p) => ({ ...p, ate: e.target.value }))} />
+            <Input id="zip-ate" type="date" value={periodo.ate} disabled={baixando} onChange={(e) => { setCursor(undefined); setPeriodo((p) => ({ ...p, ate: e.target.value })); }} />
           </div>
         </div>
         <DialogFooter>
@@ -265,7 +279,7 @@ function ZipDialog({ contaId, empresaId, onFechar }: { contaId: string; empresaI
             Fechar
           </Button>
           <Button onClick={() => void baixar()} disabled={baixando || !periodo.de || !periodo.ate}>
-            {baixando ? "Montando o ZIP…" : "Baixar ZIP"}
+            {baixando ? "Montando o ZIP…" : cursor ? "Baixar próximo ZIP" : "Baixar ZIP"}
           </Button>
         </DialogFooter>
       </DialogContent>

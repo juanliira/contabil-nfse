@@ -62,6 +62,7 @@ class NotaFiscalResource extends JsonResource
             'temXml' => $this->xml_caminho !== null,
             // PDF sai do XML (gerado na hora se ainda não existir).
             'temPdf' => $this->xml_caminho !== null,
+            'emailEnvioIncerto' => $this->email_envio_iniciado_em !== null && $this->email_enviado_em === null,
             'emailEnviadoEm' => $this->email_enviado_em?->toIso8601String(),
             'autorizadaEm' => $this->autorizada_em?->toIso8601String(),
             'criadaEm' => $this->created_at->toIso8601String(),
@@ -74,7 +75,9 @@ class NotaFiscalResource extends JsonResource
                 'tipo' => $e->tipo->value,
                 'rotulo' => $e->tipo->rotulo(),
                 'statusNovo' => $e->status_novo?->value,
-                'detalhe' => $e->detalhe,
+                'detalhe' => array_intersect_key($e->detalhe ?? [], array_flip([
+                    'codigo', 'codigos', 'resultado', 'motivo', 'substituta', 'destinatarios',
+                ])),
                 'por' => $e->autor?->name,
                 'em' => $e->created_at->toIso8601String(),
             ])->values()),
