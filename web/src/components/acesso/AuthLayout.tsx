@@ -3,12 +3,15 @@ import { Link } from "react-router-dom";
 import { Moon, Sun } from "lucide-react";
 
 import { Logo } from "@/components/marca/Logo";
+import { RecursosDoPortal } from "@/components/acesso/RecursosDoPortal";
 import { Carimbo } from "@/components/shared/Carimbo";
 import { useTheme } from "@/hooks/use-theme";
+import { cn } from "@/lib/utils";
 
 interface AuthLayoutProps {
   titulo: string;
   subtitulo?: string;
+  apresentarRecursos?: boolean;
   children: ReactNode;
 }
 
@@ -56,32 +59,33 @@ function NotaDeExemplo() {
 }
 
 /** Telas públicas: à esquerda, a nota carimbada; à direita, o formulário. */
-export function AuthLayout({ titulo, subtitulo, children }: AuthLayoutProps) {
+export function AuthLayout({ titulo, subtitulo, apresentarRecursos = false, children }: AuthLayoutProps) {
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <div className="flex min-h-screen bg-background">
-      {/* Painel fixo em carvão nos dois temas, com a hachura fina da D19. */}
-      <aside className="hachura relative hidden overflow-hidden bg-[#0A0A0B] [--hachura:0_0%_100%_/_0.05] lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[52%] lg:self-start">
-        <div className="relative z-10 flex w-full flex-col p-10 xl:p-14">
-          <Logo claro />
+    <div className="flex min-h-dvh bg-background">
+      {apresentarRecursos ? <RecursosDoPortal /> : (
+        <aside className="hachura relative hidden overflow-hidden bg-[#0A0A0B] [--hachura:0_0%_100%_/_0.05] lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[52%] lg:self-start">
+          <div className="relative z-10 flex w-full flex-col p-10 xl:p-14">
+            <Logo claro />
 
-          <div className="my-auto py-10">
-            <NotaDeExemplo />
+            <div className="my-auto py-10">
+              <NotaDeExemplo />
+            </div>
+
+            <div className="max-w-md">
+              <h2 className="text-[34px] font-semibold leading-[1.05] tracking-[-0.03em] text-white xl:text-[40px]">
+                Sua nota fiscal em segundos.
+              </h2>
+              <p className="mt-3 text-[15px] leading-relaxed text-white/70">
+                O escritório configura a empresa uma vez. Você informa tomador, valor e descrição, e a NFS-e sai pelo padrão nacional.
+              </p>
+            </div>
           </div>
+        </aside>
+      )}
 
-          <div className="max-w-md">
-            <h2 className="text-[34px] font-semibold leading-[1.05] tracking-[-0.03em] text-white xl:text-[40px]">
-              Sua nota fiscal em segundos.
-            </h2>
-            <p className="mt-3 text-[15px] leading-relaxed text-white/70">
-              O escritório configura a empresa uma vez. Você informa tomador, valor e descrição, e a NFS-e sai pelo padrão nacional.
-            </p>
-          </div>
-        </div>
-      </aside>
-
-      <main className="flex w-full flex-col lg:w-[48%]">
+      <main className={cn("flex min-w-0 flex-1 flex-col", !apresentarRecursos && "lg:w-[48%]")}>
         <div className="flex items-center justify-between px-6 pb-2 pt-5 lg:px-14">
           <Logo className="lg:hidden" />
           <div className="hidden lg:block" />
@@ -95,9 +99,9 @@ export function AuthLayout({ titulo, subtitulo, children }: AuthLayoutProps) {
           </button>
         </div>
         <div className="flex flex-1 items-center justify-center px-6 py-10 md:px-14">
-          <div className="w-full max-w-[400px]">
+          <div className={cn("w-full max-w-[400px]", apresentarRecursos && "lg:max-w-[380px]")}>
             <div className="mb-8">
-              <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">{titulo}</h1>
+              <h1 className={cn("text-[28px] font-semibold leading-tight tracking-[-0.02em]", apresentarRecursos && "sm:text-4xl sm:tracking-[-0.045em]")}>{titulo}</h1>
               {subtitulo && <p className="mt-2 text-[15px] text-muted-foreground">{subtitulo}</p>}
             </div>
             {children}
