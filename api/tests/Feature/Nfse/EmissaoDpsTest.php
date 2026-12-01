@@ -192,15 +192,47 @@ class EmissaoDpsTest extends TestCase
     }
 
     #[Test]
-    public function comando_so_roda_na_producao_restrita(): void
+    public function na_producao_o_comando_nao_envia(): void
     {
         $this->empresa->update(['ambiente_emissao' => AmbienteEmissaoEnum::PRODUCAO]);
 
         $this->artisan('nfse:testar-emissao', ['empresa' => $this->empresa->id, '--percentual-simples' => '6', '--enviar' => true])
-            ->expectsOutputToContain('só emite na produção restrita')
+            ->expectsOutputToContain('Na produção este comando só ensaia')
             ->assertFailed();
 
         $this->assertSame([], $this->emissor->enviadas);
+    }
+
+    #[Test]
+    public function ensaio_na_producao_valida_assina_e_so_consulta(): void
+    {
+        $this->enviarCertificado();
+        $this->empresa->update(['ambiente_emissao' => AmbienteEmissaoEnum::PRODUCAO]);
+
+        $this->artisan('nfse:testar-emissao', ['empresa' => $this->empresa->id, '--percentual-simples' => '6'])
+            ->expectsOutputToContain('Município confirmado no Emissor Nacional')
+            ->expectsOutputToContain('validada no XSD e assinada')
+            ->expectsOutputToContain('o número está livre')
+            ->expectsOutputToContain('Ensaio concluído, nada foi enviado')
+            ->assertSuccessful();
+
+        $this->assertSame([], $this->emissor->enviadas);
+        $this->assertSame(1, $this->empresa->refresh()->proximo_numero_dps);
+    }
+
+    #[Test]
+    public function ensaio_avisa_quando_o_numero_ja_gerou_nfse_em_outro_sistema(): void
+    {
+        $this->enviarCertificado();
+        // A série 1 número 1 já tem NFS-e na Sefin (aqui, emitida pelo próprio comando).
+        $this->artisan('nfse:testar-emissao', ['empresa' => $this->empresa->id, '--percentual-simples' => '6', '--enviar' => true])->assertSuccessful();
+        $this->empresa->forceFill(['ambiente_emissao' => AmbienteEmissaoEnum::PRODUCAO, 'proximo_numero_dps' => 1])->save();
+
+        $this->artisan('nfse:testar-emissao', ['empresa' => $this->empresa->id, '--percentual-simples' => '6'])
+            ->expectsOutputToContain('Outro sistema usou esta série')
+            ->assertFailed();
+
+        $this->assertCount(1, $this->emissor->enviadas);
     }
 
     #[Test]

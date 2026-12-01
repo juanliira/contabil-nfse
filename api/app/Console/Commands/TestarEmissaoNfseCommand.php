@@ -11,6 +11,7 @@ use App\Integrations\Assinatura\AssinadorXmlInterface;
 use App\Integrations\Nfse\EmissorNfseInterface;
 use App\Integrations\Nfse\ResultadoEmissao;
 use App\Integrations\Nfse\SefinNacional\SefinNacionalEmissor;
+use App\Integrations\Nfse\SituacaoConsultaDpsEnum;
 use App\Integrations\Nfse\SituacaoEmissaoEnum;
 use App\Models\Atividade;
 use App\Models\Empresa;
@@ -19,18 +20,23 @@ use App\Services\Nfse\Dps\DadosDps;
 use App\Services\Nfse\Dps\EnderecoDps;
 use App\Services\Nfse\Dps\ObraDps;
 use App\Services\Nfse\Dps\TomadorDps;
+use App\Services\Nfse\DpsAssinada;
 use App\Services\Nfse\EmissaoDpsService;
 use App\Services\Nfse\LeitorXmlNfse;
 use App\Services\Nfse\NumeracaoDps;
+use App\Support\Fiscal\Cnpj;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 
 /**
- * Teste ponta a ponta com a Sefin (Etapa 3), antes de existir tela de emissão.
- * Só na produção restrita: lá a nota não tem valor fiscal. Sem `--enviar`,
- * monta, valida e assina, mas não envia nem gasta número. Fala sempre com a Sefin
- * de verdade, mesmo com NFSE_EMISSOR=falso no .env (esse é o propósito do comando);
- * nos testes, o emissor vem do container.
+ * Teste ponta a ponta com a Sefin. Fala sempre com a Sefin de verdade, mesmo com
+ * NFSE_EMISSOR=falso no .env (esse é o propósito do comando); nos testes, o emissor
+ * vem do container.
+ *
+ * Sem `--enviar` é um ensaio: monta a DPS, valida no XSD do ambiente, assina com o A1
+ * e só CONSULTA (convênio do município no ADN e se o número de DPS já existe na Sefin).
+ * Não envia nem gasta número. Na produção o comando só faz o ensaio: a nota de verdade
+ * sai pela tela de emissão. `--enviar` só na produção restrita, onde a nota não vale.
  */
 class TestarEmissaoNfseCommand extends Command
 {
@@ -43,10 +49,10 @@ class TestarEmissaoNfseCommand extends Command
         {--tomador-nome= : Nome do tomador (obrigatório com documento)}
         {--obra-cno= : CNO da obra (serviços de construção)}
         {--obra-endereco-da-empresa : Sem CNO, usa o endereço da empresa como endereço da obra (só para teste)}
-        {--enviar : Envia de verdade para a produção restrita}
+        {--enviar : Envia de verdade (só na produção restrita)}
         {--mostrar-xml : Mostra a DPS assinada e o XML da NFS-e}';
 
-    protected $description = 'Emite uma NFS-e de teste na produção restrita da Sefin Nacional';
+    protected $description = 'Ensaia a emissão na Sefin Nacional (produção ou restrita) e, na restrita, emite uma NFS-e de teste';
 
     public function handle(NumeracaoDps $numeracao, CertificadoServiceInterface $certificados, AssinadorXmlInterface $assinador, LeitorXmlNfse $leitor): int
     {
@@ -73,11 +79,22 @@ class TestarEmissaoNfseCommand extends Command
         }
         $enviar = (bool) $this->option('enviar');
 
-        if ($enviar && $emissao->municipioEmiteNoNacional($empresa) === false) {
+        // Consulta (só leitura) ao ADN do ambiente, com o A1: também prova o certificado na mTLS.
+        try {
+            $adere = $emissao->municipioEmiteNoNacional($empresa);
+        } catch (BusinessException|NotFoundException $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+        if ($adere === false) {
             $this->error("O município {$empresa->municipio_nome} ({$empresa->municipio_ibge}) não emite pelo Emissor Nacional (convênio no ADN): a Sefin recusaria com E0039. Nada foi enviado.");
 
             return self::FAILURE;
         }
+        $adere === true
+            ? $this->info("Município confirmado no Emissor Nacional (consulta ao ADN de {$empresa->ambiente_emissao->rotulo()}).")
+            : $this->warn('O ADN não confirmou o convênio do município (sem resposta ou formato desconhecido). Confira no portal antes de emitir.');
 
         // Sem envio, o número só é mostrado: reservar gastaria um número à toa.
         $numero = $enviar ? $numeracao->reservar($empresa) : ['serie' => $empresa->serie_dps, 'numero' => $empresa->proximo_numero_dps];
@@ -98,9 +115,7 @@ class TestarEmissaoNfseCommand extends Command
         }
 
         if (!$enviar) {
-            $this->warn('Nada foi enviado. Rode de novo com --enviar para emitir na produção restrita.');
-
-            return self::SUCCESS;
+            return $this->conferirNumeroNaSefin($emissor, $empresa, $dps);
         }
 
         $resultado = $emissao->enviar($dps);
@@ -119,11 +134,38 @@ class TestarEmissaoNfseCommand extends Command
         return $resultado->autorizada() ? self::SUCCESS : self::FAILURE;
     }
 
+    /**
+     * Fim do ensaio: pergunta à Sefin do ambiente se este número de DPS já existe. A resposta
+     * confirma endereço e certificado; um número já usado (por outro sistema, por exemplo)
+     * seria recusado como duplicado na primeira emissão de verdade.
+     */
+    private function conferirNumeroNaSefin(EmissorNfseInterface $emissor, Empresa $empresa, DpsAssinada $dps): int
+    {
+        $situacao = $emissor->consultarDps($dps->id, $dps->ambiente, $dps->credencial)->situacao;
+
+        if ($situacao === SituacaoConsultaDpsEnum::GEROU_NFSE) {
+            $this->error("A Sefin já tem uma NFS-e para a DPS {$dps->id} (série {$empresa->serie_dps}, número {$empresa->proximo_numero_dps}). "
+                .'Outro sistema usou esta série. Troque a série da DPS da empresa antes de emitir. Nada foi enviado.');
+
+            return self::FAILURE;
+        }
+
+        $situacao === SituacaoConsultaDpsEnum::NAO_ENCONTRADA
+            ? $this->info("Sefin de {$dps->ambiente->rotulo()} respondeu: o número está livre. Endereço e certificado aceitos.")
+            : $this->warn('A Sefin não respondeu à consulta do número. Tente de novo antes da emissão de verdade.');
+
+        $this->warn($dps->ambiente === AmbienteEmissaoEnum::PRODUCAO
+            ? 'Ensaio concluído, nada foi enviado. A nota de verdade sai pela tela de emissão.'
+            : 'Nada foi enviado. Rode de novo com --enviar para emitir na produção restrita.');
+
+        return $situacao === SituacaoConsultaDpsEnum::SEM_RESPOSTA ? self::FAILURE : self::SUCCESS;
+    }
+
     private function problema(?Empresa $empresa): ?string
     {
         return match (true) {
             $empresa === null => 'Empresa não encontrada.',
-            $empresa->ambiente_emissao !== AmbienteEmissaoEnum::PRODUCAO_RESTRITA => 'Este comando só emite na produção restrita. Troque o ambiente da empresa para testes.',
+            $empresa->ambiente_emissao === AmbienteEmissaoEnum::PRODUCAO && $this->option('enviar') => 'Na produção este comando só ensaia (sem --enviar): a nota de verdade sai pela tela de emissão.',
             $empresa->municipio_ibge === null => 'A empresa não tem município (código IBGE).',
             !$empresa->atividades()->withoutGlobalScopes()->exists() => 'A empresa não tem atividade cadastrada.',
             !is_numeric($this->option('percentual-simples')) => 'Informe --percentual-simples (alíquota efetiva do Simples, ex.: 6.00).',
@@ -140,7 +182,7 @@ class TestarEmissaoNfseCommand extends Command
         $fuso = (string) config('app.timezone');
         // dhEmi não pode passar da hora de processamento da Sefin (E0008): um minuto de folga para relógio adiantado.
         $agora = CarbonImmutable::now($fuso)->subSeconds((int) config('nfse.folga_dh_emissao_segundos', 60));
-        $documento = preg_replace('/\D/', '', (string) $this->option('tomador-documento'));
+        $documento = (string) Cnpj::limpar($this->option('tomador-documento'));
 
         return new DadosDps(
             ambiente: $empresa->ambiente_emissao,
