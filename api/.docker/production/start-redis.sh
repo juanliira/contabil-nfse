@@ -16,5 +16,9 @@ bind 0.0.0.0
 protected-mode yes
 dir /data
 appendonly yes
+# VPS compartilhada: teto de memória. Sem descarte automático: rate limit e lista de
+# tokens revogados não podem sumir em silêncio; com o teto cheio, a gravação falha e aparece.
+maxmemory 96mb
+maxmemory-policy noeviction
 user default reset on #${digest%% *} ~* &* +@all -acl -config -module -debug -shutdown
 EOF
