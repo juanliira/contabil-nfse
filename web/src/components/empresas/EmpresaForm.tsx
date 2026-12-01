@@ -160,7 +160,8 @@ export function EmpresaForm({ contaId, inicial, comConsultaCnpj = false, somente
                 render={({ field }) => (
                   <Input
                     id="empresa-cnpj"
-                    inputMode="numeric"
+                    inputMode="text"
+                    autoCapitalize="characters"
                     placeholder="00.000.000/0000-00"
                     aria-invalid={!!errors.cnpj}
                     value={field.value}

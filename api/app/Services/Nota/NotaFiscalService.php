@@ -30,6 +30,7 @@ use App\Services\Midia\MidiaService;
 use App\Services\Nfse\ContextoEmissao;
 use App\Services\Nfse\Dps\IdentificadorDps;
 use App\Services\Nota\Contracts\NotaFiscalServiceInterface;
+use App\Support\Fiscal\Cnpj;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -110,6 +111,11 @@ readonly class NotaFiscalService implements NotaFiscalServiceInterface
         $this->exigirConfiguracao($empresa);
         if ($empresa->ambiente_emissao === AmbienteEmissaoEnum::PRODUCAO && $dados->municipioPrestacaoIbge === null) {
             throw new DadosNotaInvalidosException('Informe o município da prestação para emitir em produção.');
+        }
+        // A13: antes de gastar número, como as outras regras da Sefin.
+        if (!Cnpj::aceitoNoAmbiente($empresa->ambiente_emissao->value)
+            && (Cnpj::alfanumerico($empresa->cnpj) || Cnpj::alfanumerico($dados->tomador['documento'] ?? null))) {
+            throw new DadosNotaInvalidosException('A Receita ainda não aceita CNPJ com letras neste ambiente de emissão. A nota não foi emitida.');
         }
         $atividade = $this->atividade($empresa, $dados->atividadeId);
         $this->validarRegrasDaSefin($atividade, $dados);

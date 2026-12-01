@@ -19,12 +19,21 @@ export function formatarTelefone(valor: string): string {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
-/** Dígitos verificadores do CNPJ (a API valida de novo; aqui é só UX). */
+/**
+ * CNPJ sem máscara, com letras em maiúscula. O CNPJ alfanumérico (A13) tem 12 caracteres
+ * [0-9A-Z] e 2 dígitos verificadores: limpar com `\D` apagaria as letras.
+ */
+export function limparCnpj(valor: string): string {
+  return valor.toUpperCase().replace(/[^0-9A-Z]/g, "");
+}
+
+/** Dígitos verificadores do CNPJ, numérico ou alfanumérico (a API valida de novo; aqui é só UX). */
 export function cnpjValido(valor: string): boolean {
-  const d = valor.replace(/\D/g, "");
-  if (d.length !== 14 || /^(\d)\1{13}$/.test(d)) return false;
+  const d = limparCnpj(valor);
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(d) || /^(.)\1{13}$/.test(d)) return false;
+  // Regra da Receita: o valor de cada caractere é o código ASCII menos 48 (dígitos valem eles mesmos).
   const digito = (base: string, pesos: number[]) => {
-    const soma = pesos.reduce((total, peso, i) => total + Number(base[i]) * peso, 0);
+    const soma = pesos.reduce((total, peso, i) => total + (base.charCodeAt(i) - 48) * peso, 0);
     const resto = soma % 11;
     return resto < 2 ? 0 : 11 - resto;
   };
@@ -40,7 +49,7 @@ export const cnpjOpcionalSchema = z
   .refine((v) => !v || cnpjValido(v), "CNPJ inválido.");
 
 export function formatarCnpj(valor: string): string {
-  const d = valor.replace(/\D/g, "").slice(0, 14);
+  const d = limparCnpj(valor).slice(0, 14);
   if (d.length <= 2) return d;
   if (d.length <= 5) return `${d.slice(0, 2)}.${d.slice(2)}`;
   if (d.length <= 8) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5)}`;
@@ -74,7 +83,7 @@ export function formatarCpf(valor: string): string {
   return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
 }
 
-/** CPF (11 dígitos) ou CNPJ (14), como vem da API. */
+/** CPF (11 dígitos) ou CNPJ (14, pode ter letras), como vem da API. */
 export function formatarDocumento(documento: string): string {
-  return documento.replace(/\D/g, "").length === 11 ? formatarCpf(documento) : formatarCnpj(documento);
+  return /^\d{11}$/.test(limparCnpj(documento)) ? formatarCpf(documento) : formatarCnpj(documento);
 }

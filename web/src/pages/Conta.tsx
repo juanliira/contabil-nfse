@@ -141,7 +141,8 @@ export default function Conta() {
                       render={({ field }) => (
                         <Input
                           id="cnpj"
-                          inputMode="numeric"
+                          inputMode="text"
+                    autoCapitalize="characters"
                           placeholder="00.000.000/0000-00"
                           className="num"
                           aria-invalid={!!erros.cnpj}

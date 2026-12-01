@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Conta;
 
+use App\Support\Fiscal\Cnpj;
 use Illuminate\Foundation\Http\FormRequest;
 use Spatie\LaravelData\Data;
 
@@ -22,7 +23,7 @@ class CadastrarContaData extends Data
     {
         return new self(
             nomeConta: trim((string) $request->input('nomeConta')),
-            cnpj: self::soDigitos($request->input('cnpj')),
+            cnpj: Cnpj::limpar($request->input('cnpj')),
             nome: trim((string) $request->input('nome')),
             email: mb_strtolower(trim((string) $request->input('email'))),
             telefone: self::soDigitos($request->input('telefone')),

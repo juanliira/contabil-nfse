@@ -111,7 +111,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             Route::post('/empresas', [EmpresaController::class, 'store'])
                 ->middleware('permissao:'.P::EMPRESAS_GERENCIAR->value);
             Route::get('/empresas/consulta-cnpj/{cnpj}', [EmpresaController::class, 'consultarCnpj'])
-                ->where('cnpj', '[0-9]{14}')
+                ->where('cnpj', '[0-9A-Za-z]{14}')
                 ->middleware(['permissao:'.P::EMPRESAS_GERENCIAR->value, 'throttle:20,1']);
 
             // Catálogo fiscal oficial (Etapa 4B): quem configura empresas busca o serviço pelo nome.
@@ -222,7 +222,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
                     ->middleware('permissao:'.P::GUIAS_PAGAR->value);
                 Route::delete('/guias/{guiaId}', [GuiaController::class, 'destroy'])->whereNumber('guiaId')
                     ->middleware('permissao:'.P::GUIAS_GERENCIAR->value);
-                Route::get('/tomadores/consulta-cnpj/{cnpj}', [NotaFiscalController::class, 'consultarCnpjTomador'])->where('cnpj', '[0-9]{14}')
+                Route::get('/tomadores/consulta-cnpj/{cnpj}', [NotaFiscalController::class, 'consultarCnpjTomador'])->where('cnpj', '[0-9A-Za-z]{14}')
                     ->middleware(['permissao:'.P::NOTAS_EMITIR->value, 'throttle:20,1']);
                 Route::get('/tomadores', [NotaFiscalController::class, 'tomadores'])
                     ->middleware('permissao:'.P::NOTAS_EMITIR->value);

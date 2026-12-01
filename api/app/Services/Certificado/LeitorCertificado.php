@@ -49,7 +49,7 @@ final class LeitorCertificado
 
         return new DadosCertificado(
             cnpj: $this->cnpj($cn, $der),
-            titular: mb_substr(trim((string) preg_replace('/:\d{14}$/', '', $cn)) ?: 'Sem nome', 0, 200),
+            titular: mb_substr(trim((string) preg_replace('/:[0-9A-Z]{12}\d{2}$/', '', $cn)) ?: 'Sem nome', 0, 200),
             emissor: isset($info['issuer']['CN']) ? mb_substr((string) $info['issuer']['CN'], 0, 200) : null,
             numeroSerie: mb_substr((string) ($info['serialNumberHex'] ?? $info['serialNumber'] ?? ''), 0, 100),
             validoDe: Carbon::createFromTimestamp((int) $info['validFrom_time_t'], config('app.timezone')),
@@ -104,12 +104,12 @@ final class LeitorCertificado
     /** e-CNPJ: "RAZAO SOCIAL:12345678000199" no CN; se não, o otherName do ICP-Brasil. */
     private function cnpj(string $cn, string $der): ?string
     {
-        if (preg_match('/:(\d{14})$/', $cn, $m) === 1) {
+        if (preg_match('/:([0-9A-Z]{12}\d{2})$/', $cn, $m) === 1) {
             return $m[1];
         }
 
         // Depois do OID vêm a tag [0], o tipo da string e os tamanhos (poucos bytes), e então os 14 dígitos.
-        if (preg_match('/'.preg_quote(self::OID_CNPJ_DER, '/').'.{2,8}?(\d{14})/s', $der, $m) === 1) {
+        if (preg_match('/'.preg_quote(self::OID_CNPJ_DER, '/').'.{2,8}?([0-9A-Z]{12}\d{2})/s', $der, $m) === 1) {
             return $m[1];
         }
 

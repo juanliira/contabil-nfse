@@ -1,6 +1,6 @@
 import type { TomadorTela } from "@/components/notas/SeletorTomador";
 import { paraDecimal } from "@/lib/moeda";
-import { cnpjValido, cpfValido } from "@/lib/validations";
+import { cnpjValido, cpfValido, limparCnpj } from "@/lib/validations";
 import type { EnderecoPedido, PedidoNota } from "@/services/notaService";
 
 export interface EnderecoTela {
@@ -53,7 +53,7 @@ function paraEnderecoPedido(e: EnderecoTela): EnderecoPedido {
  */
 export function montarPedido(f: FormularioNota, referencia: string, opcoes: { exigeObra: boolean }): { pedido: PedidoNota | null; erros: ErrosFormulario } {
   const erros: ErrosFormulario = {};
-  const documento = f.tomador.documento.replace(/\D/g, "");
+  const documento = limparCnpj(f.tomador.documento);
 
   if (f.tomador.tipo === "cnpj" && !cnpjValido(documento)) erros.documento = "CNPJ inválido.";
   if (f.tomador.tipo === "cpf" && !cpfValido(documento)) erros.documento = "CPF inválido.";

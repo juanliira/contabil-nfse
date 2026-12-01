@@ -4,7 +4,7 @@ import { CampoErro } from "@/components/shared/CampoErro";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { formatarCnpj, formatarCpf, formatarDocumento } from "@/lib/validations";
+import { formatarCnpj, formatarCpf, formatarDocumento, limparCnpj } from "@/lib/validations";
 import type { TomadorRecente } from "@/types";
 
 export type TipoTomadorTela = "cnpj" | "cpf" | "nenhum";
@@ -46,7 +46,7 @@ export function SeletorTomador({ valor, onChange, recentes, onEscolherRecente, e
           {/* A borda direita esmaece: sinal de que a lista continua ao rolar. */}
           <ul className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [mask-image:linear-gradient(to_right,#000_88%,transparent)] pr-8" aria-label="Tomadores recentes">
             {recentes.map((t) => {
-              const escolhido = valor.documento.replace(/\D/g, "") === t.documento;
+              const escolhido = limparCnpj(valor.documento) === t.documento;
               return (
                 <li key={t.id} className="shrink-0">
                   <button
@@ -95,10 +95,12 @@ export function SeletorTomador({ valor, onChange, recentes, onEscolherRecente, e
             <Label htmlFor="tomador-documento">{valor.tipo === "cpf" ? "CPF" : "CNPJ"}</Label>
             <Input
               id="tomador-documento"
-              inputMode="numeric"
+              inputMode={valor.tipo === "cpf" ? "numeric" : "text"}
+              autoCapitalize="characters"
               autoComplete="off"
               value={mascara(valor.documento)}
-              onChange={(e) => mudar({ documento: e.target.value.replace(/\D/g, "") })}
+              // CNPJ pode ter letras (A13); CPF só dígitos.
+              onChange={(e) => mudar({ documento: valor.tipo === "cpf" ? e.target.value.replace(/\D/g, "") : limparCnpj(e.target.value) })}
               aria-invalid={!!erros.documento}
               aria-describedby={erros.documento ? "erro-tomador-documento" : undefined}
               className="ident h-11"

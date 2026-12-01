@@ -169,7 +169,7 @@ class NotaFiscalController extends Controller
     public function consultarCnpjTomador(Request $request, string $contaExternalId, int $empresaId, string $cnpj): JsonResponse
     {
         $this->empresaService->buscar($request->user(), $empresaId);
-        $dados = $this->empresaService->consultarCnpj($cnpj);
+        $dados = $this->empresaService->consultarCnpj(strtoupper($cnpj));
 
         if ($dados === null || trim($dados->razaoSocial) === '') {
             return ApiResponseFactory::notFound('Razão social não encontrada.', 'CNPJ_NAO_ENCONTRADO');

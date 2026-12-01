@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Nota;
 
+use App\Support\Fiscal\Cnpj;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -23,7 +24,8 @@ class EmitirNotaRequest extends FormRequest
         $tomador = $this->input('tomador');
 
         if (is_array($tomador)) {
-            $tomador['documento'] = $digitos($tomador['documento'] ?? null);
+            // CNPJ pode ter letras (A13): limpa a máscara sem apagá-las.
+            $tomador['documento'] = is_string($tomador['documento'] ?? null) ? Cnpj::limpar($tomador['documento']) : ($tomador['documento'] ?? null);
             if (is_array($tomador['endereco'] ?? null)) {
                 $tomador['endereco']['cep'] = $digitos($tomador['endereco']['cep'] ?? null);
             }

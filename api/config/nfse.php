@@ -25,6 +25,8 @@ return [
             // o cNBS vem antes da descrição (a ordem do XSD é exigida).
             'leiaute' => 'v1.01-rtc',
             'xsd' => resource_path('nfse/xsd/producao-restrita-v1.01-20261020'),
+            // A13: o XSD desta versão aceita CNPJ [0-9A-Z]{14}.
+            'cnpj_alfanumerico' => true,
         ],
         'producao' => [
             'url' => env('NFSE_URL_PRODUCAO', 'https://sefin.nfse.gov.br/SefinNacional'),
@@ -32,6 +34,8 @@ return [
             'tp_amb' => '1',
             'leiaute' => 'v1.01',
             'xsd' => resource_path('nfse/xsd/producao-v1.01-20260209'),
+            // A13: o XSD de produção em vigor só aceita CNPJ com dígitos. Trocar junto com o pacote novo.
+            'cnpj_alfanumerico' => false,
         ],
     ],
 

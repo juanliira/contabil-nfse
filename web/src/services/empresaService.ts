@@ -1,5 +1,6 @@
 import { api } from "@/lib/api";
 import { toApiError } from "@/lib/apiError";
+import { limparCnpj } from "@/lib/validations";
 import type { AmbienteEmissao, AnexoSimples, Atividade, DadosCnpj, Empresa, EmpresaLista, Endereco, RespostaApi, RespostaListaApi, TextoDescricao } from "@/types";
 
 export interface FiltrosEmpresas {
@@ -64,7 +65,7 @@ class EmpresaService {
 
   async consultarCnpj(contaId: string, cnpj: string): Promise<DadosCnpj> {
     try {
-      const { data } = await api.get<RespostaApi<DadosCnpj>>(`${base(contaId)}/consulta-cnpj/${cnpj.replace(/\D/g, "")}`);
+      const { data } = await api.get<RespostaApi<DadosCnpj>>(`${base(contaId)}/consulta-cnpj/${limparCnpj(cnpj)}`);
       return data.payload;
     } catch (erro) {
       throw toApiError(erro, "Não foi possível consultar o CNPJ.");

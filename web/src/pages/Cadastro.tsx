@@ -91,7 +91,8 @@ export default function Cadastro() {
               id="cnpj"
               rotulo="CNPJ do escritório (opcional)"
               icone={FileDigit}
-              inputMode="numeric"
+              inputMode="text"
+                    autoCapitalize="characters"
               placeholder="00.000.000/0000-00"
               erro={errors.cnpj?.message}
               value={field.value ?? ""}

@@ -55,7 +55,7 @@ class EmpresaController extends Controller
 
     public function consultarCnpj(Request $request, string $contaExternalId, string $cnpj): JsonResponse
     {
-        $dados = $this->empresaService->consultarCnpj($cnpj);
+        $dados = $this->empresaService->consultarCnpj(strtoupper($cnpj));
 
         if ($dados === null) {
             return ApiResponseFactory::notFound('CNPJ não encontrado na Receita Federal.', 'CNPJ_NAO_ENCONTRADO');

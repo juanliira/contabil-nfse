@@ -11,7 +11,7 @@ namespace App\Services\Nfse\Dps;
 final readonly class TomadorDps
 {
     public function __construct(
-        /** Só dígitos: 14 (CNPJ) ou 11 (CPF). */
+        /** Sem máscara: CNPJ com 14 caracteres (pode ter letras, A13) ou CPF com 11 dígitos. */
         public string $documento,
         public string $nome,
         public ?string $email = null,

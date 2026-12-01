@@ -6,6 +6,7 @@ namespace App\Data\Empresa;
 
 use App\Enums\Empresa\AmbienteEmissaoEnum;
 use App\Enums\Empresa\AnexoSimplesEnum;
+use App\Support\Fiscal\Cnpj;
 use Illuminate\Foundation\Http\FormRequest;
 use Spatie\LaravelData\Data;
 
@@ -36,7 +37,7 @@ class SalvarEmpresaData extends Data
         $endereco = $request->validated('endereco');
 
         return new self(
-            cnpj: self::digitos($request->validated('cnpj')) ?? '',
+            cnpj: Cnpj::limpar($request->validated('cnpj')) ?? '',
             razaoSocial: trim((string) $request->validated('razaoSocial')),
             nomeFantasia: self::textoOuNulo($request->validated('nomeFantasia')),
             inscricaoMunicipal: self::textoOuNulo($request->validated('inscricaoMunicipal')),
