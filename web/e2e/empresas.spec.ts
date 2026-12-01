@@ -82,8 +82,11 @@ test("dono envia e exporta o A1 após reautenticação; o cliente consulta os me
   await page.goto("/empresas");
   await page.getByRole("tab", { name: "Certificado" }).click();
   await expect(page.getByText("Certificado válido")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Ver senha" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Baixar arquivo" })).toHaveCount(0);
+  // D4 (26/11/2026): o cliente vinculado também vê a senha e baixa o A1, com reautenticação explícita.
+  // Enviar ou trocar continua só do escritório (D12).
+  await expect(page.getByRole("button", { name: "Ver senha" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Baixar arquivo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Enviar certificado|Trocar certificado/ })).toHaveCount(0);
 });
 
 test("cliente vê os dados da empresa sem poder editar", async ({ page }) => {
