@@ -5,6 +5,7 @@ use App\Exceptions\Handlers\ManipuladorExcecoesApi;
 use App\Exceptions\NotFoundException;
 use App\Http\Middleware\ExigirDuasEtapas;
 use App\Http\Middleware\ExigirReautenticacao;
+use App\Http\Middleware\LimitarProxiesConfiaveis;
 use App\Http\Middleware\VerificarConta;
 use App\Http\Middleware\VerificarEmailVerificado;
 use App\Http\Middleware\VerificarPermissao;
@@ -12,6 +13,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -23,8 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Em produção o TLS termina no proxy: sem isto as URLs saem com http://.
-        $middleware->trustProxies(at: '*');
+        $middleware->replace(TrustProxies::class, LimitarProxiesConfiaveis::class);
 
         $middleware->statefulApi();
 

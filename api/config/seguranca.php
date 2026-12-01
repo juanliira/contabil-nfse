@@ -4,6 +4,8 @@
 | Verificação em duas etapas e reautenticação (ESPECIFICACAO §4.1).
 */
 return [
+    'proxies_confiaveis' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('TRUSTED_PROXIES', ''))))),
+
     // Interruptor geral da verificação em duas etapas. Desligado, o login e a
     // reautenticação pedem só a senha e o escritório não é obrigado a configurar;
     // as chaves já cadastradas ficam guardadas. Produção: sempre true.
