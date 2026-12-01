@@ -8,13 +8,15 @@ use App\Http\Middleware\LimitarProxiesConfiaveis;
 use Illuminate\Console\Command;
 use Illuminate\Support\ConfigurationUrlParser;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
 use Throwable;
 
 final class VerificarImplantacaoCommand extends Command
 {
-    protected $signature = 'deploy:verificar';
+    protected $signature = 'deploy:verificar {--smtp : Valida a conexão e a autenticação SMTP sem enviar mensagens}';
 
     protected $description = 'Bloqueia a partida com configuração insegura ou serviços essenciais indisponíveis';
 
@@ -23,6 +25,18 @@ final class VerificarImplantacaoCommand extends Command
         $erros = $this->configuracaoInsegura($urls);
         if ($erros === []) {
             $erros = $this->verificarServicos();
+        }
+        if ($erros === [] && $this->option('smtp')) {
+            try {
+                $transporte = Mail::mailer('smtp')->getSymfonyTransport();
+                if (!$transporte instanceof SmtpTransport) {
+                    throw new \LogicException;
+                }
+                $transporte->start();
+                $transporte->stop();
+            } catch (Throwable) {
+                $erros[] = 'Falha ao verificar a conexão autenticada com o SMTP.';
+            }
         }
         foreach ($erros as $erro) {
             $this->error($erro);
@@ -54,7 +68,7 @@ final class VerificarImplantacaoCommand extends Command
             'APP_ENV deve ser production.' => app()->environment('production'),
             'Desligue APP_DEBUG.' => config('app.debug') === false,
             'Ative SEGURANCA_DUAS_ETAPAS.' => config('seguranca.duas_etapas_ativa') === true,
-            'Configure TRUSTED_PROXIES com IPs ou CIDRs restritos.' => LimitarProxiesConfiaveis::listaValida(config('seguranca.proxies_confiaveis')),
+            'Configure TRUSTED_PROXIES com os IPs exatos dos proxies.' => LimitarProxiesConfiaveis::listaValida(config('seguranca.proxies_confiaveis'), somenteIps: true),
             'APP_URL e FRONTEND_URL devem ser URLs HTTPS.' => $this->https(config('app.url')) && $this->https(config('app.frontend_url')),
             'Proteja o cookie de sessão com Secure e HttpOnly.' => config('session.secure') === true && config('session.http_only') === true,
             'Configure chaves válidas e distintas para a aplicação e o A1.' => $appKey !== null && $chaveA1 !== null && $appKey !== $chaveA1,
@@ -64,6 +78,10 @@ final class VerificarImplantacaoCommand extends Command
                 && $this->credencialValida($redisCache['password'] ?? null),
             'Configure o bucket privado e uma conta de serviço S3 sem credenciais padrão.' => config('filesystems.midia') === 's3'
                 && filled($s3['bucket']) && $this->credencialValida($s3['key']) && $this->credencialValida($s3['secret']),
+            'Use HTTPS no endpoint S3 personalizado.' => blank($s3['endpoint']) || $this->https($s3['endpoint']),
+            'Configure a credencial SMTP de produção com TLS.' => config('mail.default') === 'smtp'
+                && config('mail.mailers.smtp.scheme') === 'smtps' && blank(config('mail.mailers.smtp.url'))
+                && filled(config('mail.mailers.smtp.username')) && $this->credencialValida(config('mail.mailers.smtp.password')),
         ];
 
         return array_keys(array_filter($regras, fn (bool $ok) => !$ok));
@@ -128,7 +146,7 @@ final class VerificarImplantacaoCommand extends Command
         return is_string($valor) && trim($valor) !== ''
             && !in_array(strtolower(trim($valor)), [
                 'root', 'postgres', 'minioadmin', 'admin', 'password', 'changeme',
-                'secret', 'redis', 'default', 'null',
+                'secret', 'redis', 'default', 'null', 'pendente',
             ], true);
     }
 

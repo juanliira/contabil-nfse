@@ -11,6 +11,7 @@ use App\Models\Atividade;
 use App\Models\Empresa;
 use App\Models\User;
 use App\Services\Certificado\Contracts\CertificadoServiceInterface;
+use App\Services\Nfse\LeitorXmlNfse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -75,6 +76,9 @@ class CnpjAlfanumericoTest extends TestCase
             'municipioIbge' => '3550308', 'municipioNome' => 'São Paulo', 'uf' => 'SP', 'anexoSimples' => 'III',
         ])->assertCreated()->assertJsonPath('payload.cnpj', self::CNPJ_EMPRESA);
 
+        $this->getJson($this->urlConta($this->dono->conta, '/empresas?busca=12.abc.345%2F01de-35'))
+            ->assertOk()->assertJsonCount(1, 'payload')->assertJsonPath('payload.0.cnpj', self::CNPJ_EMPRESA);
+
         $this->postJson($this->urlConta($this->dono->conta, '/empresas'), [
             'cnpj' => '12.ABC.345/01DE-36', 'razaoSocial' => 'DV ERRADO LTDA',
             'municipioIbge' => '3550308', 'municipioNome' => 'São Paulo', 'uf' => 'SP',
@@ -100,6 +104,32 @@ class CnpjAlfanumericoTest extends TestCase
         $enviadas = app(EmissorNfseInterface::class)->enviadas;
         $this->assertCount(1, $enviadas);
         $this->assertStringContainsString('<CNPJ>'.self::CNPJ_TOMADOR.'</CNPJ>', $enviadas[0]);
+
+        $busca = '?busca='.rawurlencode('ab.12c.d34/0001-84');
+        $this->getJson($this->urlEmpresa($this->empresa, '/notas'.$busca))->assertOk()->assertJsonCount(1, 'payload');
+        $this->getJson($this->urlEmpresa($this->empresa, '/tomadores'.$busca))
+            ->assertOk()->assertJsonCount(1, 'payload')->assertJsonPath('payload.0.documento', self::CNPJ_TOMADOR);
+    }
+
+    #[Test]
+    public function evento_de_substituicao_aceita_letras_no_segmento_do_cnpj_da_chave(): void
+    {
+        $original = '123456'.self::CNPJ_EMPRESA.str_repeat('0', 30);
+        $substituta = '123456'.self::CNPJ_EMPRESA.str_repeat('1', 30);
+        $evento = <<<XML
+            <evento xmlns="http://www.sped.fazenda.gov.br/nfse">
+              <infEvento Id="EVT{$original}105102001">
+                <pedRegEvento><infPedReg>
+                  <chNFSe>{$original}</chNFSe>
+                  <e105102><chSubstituta>{$substituta}</chSubstituta></e105102>
+                </infPedReg></pedRegEvento>
+              </infEvento>
+            </evento>
+            XML;
+
+        $leitor = new LeitorXmlNfse;
+        $this->assertSame($substituta, $leitor->chaveSubstitutaDoEvento($evento, $original));
+        $this->assertNull($leitor->chaveSubstitutaDoEvento(str_replace($substituta, substr($substituta, 0, -1).'A', $evento), $original));
     }
 
     #[Test]

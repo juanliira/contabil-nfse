@@ -7,6 +7,7 @@ namespace App\Repositories\Nota;
 use App\Models\Empresa;
 use App\Models\Tomador;
 use App\Repositories\Nota\Contracts\TomadorRepositoryInterface;
+use App\Support\Fiscal\Cnpj;
 use Illuminate\Support\Collection;
 
 class TomadorRepository implements TomadorRepositoryInterface
@@ -22,13 +23,13 @@ class TomadorRepository implements TomadorRepositoryInterface
     public function recentes(Empresa $empresa, ?string $busca, int $limite): Collection
     {
         $busca = trim((string) $busca);
-        $digitos = preg_replace('/\D/', '', $busca);
+        $documento = Cnpj::limpar($busca) ?? '';
 
         return Tomador::query()
             ->where('empresa_id', $empresa->id)
-            ->when($busca !== '', function ($q) use ($busca, $digitos) {
+            ->when($busca !== '', function ($q) use ($busca, $documento) {
                 $q->where(fn ($q) => $q->where('nome', 'ILIKE', '%'.$busca.'%')
-                    ->when($digitos !== '', fn ($q) => $q->orWhere('documento', 'LIKE', $digitos.'%')));
+                    ->when($documento !== '', fn ($q) => $q->orWhere('documento', 'LIKE', $documento.'%')));
             })
             ->orderByDesc('ultimo_uso_em')
             ->limit($limite)

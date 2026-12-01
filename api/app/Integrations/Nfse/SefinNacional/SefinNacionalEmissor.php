@@ -13,6 +13,7 @@ use App\Integrations\Nfse\ResultadoEvento;
 use App\Integrations\Nfse\SituacaoConsultaDpsEnum;
 use App\Integrations\Nfse\SituacaoEmissaoEnum;
 use App\Services\Certificado\CredencialCertificado;
+use App\Services\Nfse\ChaveAcessoNfse;
 use App\Services\Nfse\Evento\MontadorPedidoEvento;
 use App\Services\Nfse\LeitorXmlNfse;
 use Illuminate\Http\Client\ConnectionException;
@@ -61,7 +62,7 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
         if ($resposta->successful()) {
             $dados = $resposta->json();
             $chave = is_array($dados) ? $this->texto($dados, 'chaveAcesso') : null;
-            $chave = $this->chaveValida($chave) ? $chave : null;
+            $chave = ChaveAcessoNfse::valida($chave) ? $chave : null;
 
             return new ConsultaDps(SituacaoConsultaDpsEnum::GEROU_NFSE, $chave);
         }
@@ -231,7 +232,7 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
         $chave = $this->texto($dados, 'chaveAcesso') ?? ($xml !== null ? $this->chaveDoXml($xml) : null);
 
         // Sucesso sem chave não prova nada: tratar como dúvida e consultar.
-        if (!$this->chaveValida($chave)) {
+        if (!ChaveAcessoNfse::valida($chave)) {
             return ResultadoEmissao::incerta($idDps, 'A Sefin respondeu sucesso sem a chave de acesso.');
         }
 
@@ -242,11 +243,6 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
             $xml,
             alertas: $this->listaDeErros($dados, 'alertas'),
         );
-    }
-
-    private function chaveValida(?string $chave): bool
-    {
-        return $chave !== null && preg_match('/\A[0-9]{6}[0-9A-Z]{14}[0-9]{30}\z/', $chave) === 1;
     }
 
     private function motivoHttp(int $status): string

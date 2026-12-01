@@ -14,12 +14,12 @@ final class LimitarProxiesConfiaveis extends TrustProxies
     protected function setTrustedProxyIpAddresses(Request $request): void
     {
         $proxies = config('seguranca.proxies_confiaveis');
-        if (self::listaValida($proxies)) {
+        if (self::listaValida($proxies, somenteIps: app()->isProduction())) {
             $request::setTrustedProxies($proxies, $this->headers);
         }
     }
 
-    public static function listaValida(array $proxies): bool
+    public static function listaValida(array $proxies, bool $somenteIps = false): bool
     {
         if ($proxies === []) {
             return false;
@@ -27,7 +27,7 @@ final class LimitarProxiesConfiaveis extends TrustProxies
 
         foreach ($proxies as $proxy) {
             [$ip, $prefixo] = array_pad(explode('/', $proxy, 2), 2, null);
-            if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+            if (!filter_var($ip, FILTER_VALIDATE_IP) || ($somenteIps && $prefixo !== null)) {
                 return false;
             }
             $maximo = str_contains($ip, ':') ? 128 : 32;

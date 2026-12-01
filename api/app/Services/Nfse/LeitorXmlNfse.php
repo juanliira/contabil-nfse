@@ -89,7 +89,7 @@ final class LeitorXmlNfse
         $pedido = "{$base}/n:pedRegEvento/n:infPedReg";
         $substituta = $x->evaluate("string({$pedido}/n:e105102/n:chSubstituta)");
 
-        return $x->evaluate("string({$pedido}/n:chNFSe)") === $chave && preg_match('/^\d{50}$/D', $substituta) === 1
+        return $x->evaluate("string({$pedido}/n:chNFSe)") === $chave && ChaveAcessoNfse::valida($substituta)
             ? $substituta : null;
     }
 

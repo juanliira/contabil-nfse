@@ -8,6 +8,7 @@ use App\Exceptions\Empresa\EmpresaNaoEncontradaException;
 use App\Models\Empresa;
 use App\Models\User;
 use App\Repositories\Empresa\Contracts\EmpresaRepositoryInterface;
+use App\Support\Fiscal\Cnpj;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -16,7 +17,7 @@ class EmpresaRepository implements EmpresaRepositoryInterface
     public function listarVisiveis(User $usuario, array $filtros, int $pagina, int $porPagina): LengthAwarePaginator
     {
         $busca = $filtros['busca'] ?? null;
-        $digitos = $busca !== null ? preg_replace('/\D/', '', $busca) : '';
+        $documento = Cnpj::limpar($busca) ?? '';
 
         return $this->visiveis($usuario)
             ->with('certificadoAtivo')
@@ -24,7 +25,7 @@ class EmpresaRepository implements EmpresaRepositoryInterface
             ->when($busca, fn (Builder $q) => $q->where(fn (Builder $w) => $w
                 ->where('razao_social', 'ilike', '%'.addcslashes((string) $busca, '%_\\').'%')
                 ->orWhere('nome_fantasia', 'ilike', '%'.addcslashes((string) $busca, '%_\\').'%')
-                ->when($digitos !== '', fn (Builder $c) => $c->orWhere('cnpj', 'like', "%{$digitos}%"))))
+                ->when($documento !== '', fn (Builder $c) => $c->orWhere('cnpj', 'like', "%{$documento}%"))))
             ->when(isset($filtros['ativa']), fn (Builder $q) => $q->where('ativa', $filtros['ativa']))
             ->orderByRaw('coalesce(nome_fantasia, razao_social)')
             ->paginate(perPage: $porPagina, page: $pagina);

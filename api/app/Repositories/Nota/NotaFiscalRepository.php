@@ -12,6 +12,7 @@ use App\Models\Empresa;
 use App\Models\NotaEvento;
 use App\Models\NotaFiscal;
 use App\Repositories\Nota\Contracts\NotaFiscalRepositoryInterface;
+use App\Support\Fiscal\Cnpj;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -67,19 +68,19 @@ class NotaFiscalRepository implements NotaFiscalRepositoryInterface
     private function filtrar(Builder $consulta, array $filtros): Builder
     {
         $busca = trim((string) ($filtros['busca'] ?? ''));
-        $digitos = preg_replace('/\D/', '', $busca);
+        $documento = Cnpj::limpar($busca) ?? '';
 
         return $consulta
             ->when($filtros['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->when($filtros['de'] ?? null, fn ($q, $de) => $q->where('competencia', '>=', $de))
             ->when($filtros['ate'] ?? null, fn ($q, $ate) => $q->where('competencia', '<=', $ate))
-            ->when($busca !== '', function ($q) use ($busca, $digitos) {
-                $q->where(function ($q) use ($busca, $digitos) {
+            ->when($busca !== '', function ($q) use ($busca, $documento) {
+                $q->where(function ($q) use ($busca, $documento) {
                     $q->whereRaw("tomador_snapshot->>'nome' ILIKE ?", ['%'.$busca.'%'])
                         ->orWhere('descricao', 'ILIKE', '%'.$busca.'%');
-                    if ($digitos !== '') {
-                        $q->orWhereRaw("tomador_snapshot->>'documento' LIKE ?", [$digitos.'%'])
-                            ->orWhere('numero_nfse', $digitos);
+                    if ($documento !== '') {
+                        $q->orWhereRaw("tomador_snapshot->>'documento' LIKE ?", [$documento.'%'])
+                            ->when(ctype_digit($documento), fn ($q) => $q->orWhere('numero_nfse', $documento));
                     }
                 });
             });

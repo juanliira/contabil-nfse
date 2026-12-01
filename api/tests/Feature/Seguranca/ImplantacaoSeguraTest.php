@@ -6,11 +6,13 @@ namespace Tests\Feature\Seguranca;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
 use Tests\TestCase;
 
 class ImplantacaoSeguraTest extends TestCase
@@ -21,12 +23,13 @@ class ImplantacaoSeguraTest extends TestCase
         config([
             'app.debug' => true,
             'seguranca.duas_etapas_ativa' => false,
-            'seguranca.proxies_confiaveis' => ['0.0.0.0/0'],
+            'seguranca.proxies_confiaveis' => ['192.0.2.0/28'],
             'database.default' => 'pgsql',
             'database.connections.pgsql.url' => 'postgresql://app:root@db/contabil',
             'database.redis.default.url' => 'redis://redis:6379',
             'database.redis.default.password' => null,
             'filesystems.disks.s3.key' => 'minioadmin',
+            'mail.mailers.smtp.password' => 'pendente',
         ]);
         DB::partialMock()->shouldReceive('selectOne')->never();
         Redis::shouldReceive('connection')->never();
@@ -36,10 +39,11 @@ class ImplantacaoSeguraTest extends TestCase
             ->expectsOutput('APP_ENV deve ser production.')
             ->expectsOutput('Desligue APP_DEBUG.')
             ->expectsOutput('Ative SEGURANCA_DUAS_ETAPAS.')
-            ->expectsOutput('Configure TRUSTED_PROXIES com IPs ou CIDRs restritos.')
+            ->expectsOutput('Configure TRUSTED_PROXIES com os IPs exatos dos proxies.')
             ->expectsOutput('Use uma credencial dedicada e sem valores padrão no PostgreSQL.')
             ->expectsOutput('Configure autenticação nas conexões Redis padrão e de cache.')
             ->expectsOutput('Configure o bucket privado e uma conta de serviço S3 sem credenciais padrão.')
+            ->expectsOutput('Configure a credencial SMTP de produção com TLS.')
             ->assertFailed();
     }
 
@@ -58,24 +62,35 @@ class ImplantacaoSeguraTest extends TestCase
             'database.redis.default.password' => 'senha-redis-sintetica', 'database.redis.cache.password' => 'senha-redis-sintetica',
             'filesystems.midia' => 's3', 'filesystems.disks.s3.bucket' => 'contabil-exemplo',
             'filesystems.disks.s3.key' => 'contabil-servico', 'filesystems.disks.s3.secret' => 'senha-s3-sintetica',
+            'filesystems.disks.s3.endpoint' => 'https://s3.example.test',
+            'mail.default' => 'smtp', 'mail.mailers.smtp.scheme' => 'smtps', 'mail.mailers.smtp.url' => null,
+            'mail.mailers.smtp.username' => 'servico-smtp', 'mail.mailers.smtp.password' => 'senha-smtp-sintetica',
         ]);
-        DB::partialMock()->shouldReceive('selectOne')->twice()->andReturn((object) ['ampla' => true], (object) ['ampla' => false]);
+        DB::partialMock()->shouldReceive('selectOne')->times(3)->andReturn((object) ['ampla' => true], (object) ['ampla' => false]);
         $redis = Mockery::mock();
-        $redis->shouldReceive('ping')->times(4)->andReturn(true);
-        Redis::shouldReceive('connection')->with('default')->twice()->andReturn($redis);
-        Redis::shouldReceive('connection')->with('cache')->twice()->andReturn($redis);
+        $redis->shouldReceive('ping')->times(6)->andReturn(true);
+        Redis::shouldReceive('connection')->with('default')->times(3)->andReturn($redis);
+        Redis::shouldReceive('connection')->with('cache')->times(3)->andReturn($redis);
         $s3 = Mockery::mock();
-        $s3->shouldReceive('getBucketVersioning')->with(['Bucket' => 'contabil-exemplo'])->twice()
+        $s3->shouldReceive('getBucketVersioning')->with(['Bucket' => 'contabil-exemplo'])->times(3)
             ->andReturn(['Status' => 'Suspended'], ['Status' => 'Enabled']);
         $disco = Mockery::mock();
-        $disco->shouldReceive('getClient')->twice()->andReturn($s3);
-        Storage::shouldReceive('disk')->with('s3')->twice()->andReturn($disco);
+        $disco->shouldReceive('getClient')->times(3)->andReturn($s3);
+        Storage::shouldReceive('disk')->with('s3')->times(3)->andReturn($disco);
+        $smtp = Mockery::mock(SmtpTransport::class);
+        $smtp->shouldReceive('start')->once()->andThrow(new \RuntimeException('resposta SMTP sintética'));
+        $mailer = Mockery::mock();
+        $mailer->shouldReceive('getSymfonyTransport')->once()->andReturn($smtp);
+        Mail::shouldReceive('mailer')->with('smtp')->once()->andReturn($mailer);
 
         $this->artisan('deploy:verificar')
             ->expectsOutput('Use um papel PostgreSQL de execução sem DDL, propriedade de tabelas ou privilégios administrativos.')
             ->expectsOutput('Ative o versionamento no bucket privado.')
             ->assertFailed();
         $this->artisan('deploy:verificar')->assertSuccessful();
+        $this->artisan('deploy:verificar', ['--smtp' => true])
+            ->expectsOutput('Falha ao verificar a conexão autenticada com o SMTP.')
+            ->assertFailed();
     }
 
     #[Test]

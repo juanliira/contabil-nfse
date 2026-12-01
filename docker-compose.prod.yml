@@ -1,0 +1,283 @@
+# Produção (piloto) numa VPS, atrás de um Traefik que já roda lá,
+# como outros sistemas. As imagens são compiladas localmente e enviadas por SSH
+# (scripts/publicar-vps.sh): a VPS só carrega e sobe, sem compilar (memória curta).
+# Variáveis em /opt/contabil/.env (modelo: .env.producao.example). Guia: DEPLOY.md.
+#
+# Só a API e o front entram na rede do Traefik. Banco, Redis e DANFSe
+# ficam sem porta publicada. Os objetos fiscais ficam no S3 configurado no .env.
+#
+# Uso de credenciais (Lote 3 do parecer):
+#   - API, worker e agendador: papel contabil_app (sem DDL) e usuário S3 da aplicação;
+#   - migração: serviço avulso "migrar", com contabil_migracao;
+#   - backup: contabil_backup (só leitura);
+#   - S3: credencial da aplicação com escopo no bucket privado.
+
+x-api-env: &api-env
+  APP_NAME: Contábil
+  APP_ENV: production
+  APP_KEY: ${APP_KEY:?defina APP_KEY}
+  APP_DEBUG: "false"
+  APP_URL: https://${API_HOST:?defina API_HOST}
+  APP_TIMEZONE: America/Sao_Paulo
+  APP_LOCALE: pt_BR
+  APP_FALLBACK_LOCALE: pt_BR
+  BCRYPT_ROUNDS: "12"
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: info
+  DB_CONNECTION: pgsql
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_DATABASE: contabil
+  DB_USERNAME: contabil_app
+  DB_PASSWORD: ${DB_APP_PASSWORD:?defina DB_APP_PASSWORD}
+  SESSION_DRIVER: database
+  SESSION_LIFETIME: "120"
+  SESSION_ENCRYPT: "true"
+  SESSION_COOKIE: contabil-session
+  # Cookie preso aos subdomínios deste sistema: não chega a outros sistemas do mesmo domínio.
+  SESSION_DOMAIN: ${SESSION_DOMAIN:?defina SESSION_DOMAIN}
+  SESSION_SECURE_COOKIE: "true"
+  SESSION_HTTP_ONLY: "true"
+  SESSION_SAME_SITE: lax
+  SANCTUM_STATEFUL_DOMAINS: ${FRONT_HOST:?defina FRONT_HOST}
+  FRONTEND_URL: https://${FRONT_HOST}
+  CORS_ALLOWED_ORIGINS: https://${FRONT_HOST}
+  TRUSTED_PROXIES: ${TRUSTED_PROXIES:?defina TRUSTED_PROXIES}
+  CACHE_STORE: redis
+  QUEUE_CONNECTION: database
+  REDIS_CLIENT: phpredis
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?defina REDIS_PASSWORD}
+  FILESYSTEM_DISK: local
+  MIDIA_DISK: s3
+  AWS_ACCESS_KEY_ID: ${S3_APP_USER:?defina S3_APP_USER}
+  AWS_SECRET_ACCESS_KEY: ${S3_APP_PASSWORD:?defina S3_APP_PASSWORD}
+  AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+  AWS_BUCKET: ${AWS_BUCKET:?defina AWS_BUCKET}
+  AWS_ENDPOINT: ${AWS_ENDPOINT:-}
+  AWS_USE_PATH_STYLE_ENDPOINT: ${AWS_USE_PATH_STYLE_ENDPOINT:-false}
+  MAIL_MAILER: smtp
+  MAIL_SCHEME: smtps
+  MAIL_HOST: ${MAIL_HOST:-smtp.resend.com}
+  MAIL_PORT: ${MAIL_PORT:-465}
+  MAIL_USERNAME: ${MAIL_USERNAME:?defina MAIL_USERNAME}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:?defina MAIL_PASSWORD}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:?defina MAIL_FROM_ADDRESS}
+  MAIL_FROM_NAME: Contábil
+  AUTH_TENTATIVAS_POR_MINUTO: "10"
+  API_REQUISICOES_POR_MINUTO: "300"
+  JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET}
+  JWT_DEFAULT_EXPIRATION_HOURS: "72"
+  CONVITE_EXPIRACAO_HORAS: "72"
+  SEGURANCA_DUAS_ETAPAS: "true"
+  SEGURANCA_REAUTENTICACAO_MINUTOS: "5"
+  CERTIFICADO_CHAVE_MESTRA: ${CERTIFICADO_CHAVE_MESTRA:?defina CERTIFICADO_CHAVE_MESTRA}
+  CERTIFICADO_CHAVE_MESTRA_ANTERIOR: ${CERTIFICADO_CHAVE_MESTRA_ANTERIOR:-}
+  CONSULTA_CNPJ_PROVEDOR: brasilapi,receitaws
+  NFSE_EMISSOR: sefin
+  NFSE_ASSINATURA_ALGORITMO: sha256
+  NFSE_TEMPO_LIMITE: "30"
+  DANFSE_GERADOR: receita
+  DANFSE_URL: http://danfse:8080
+
+x-imagem-api: &imagem-api contabil/api:${TAG:?defina a versão publicada}
+
+services:
+  contabil-api:
+    image: *imagem-api
+    restart: unless-stopped
+    environment:
+      <<: *api-env
+      PAPEL: api
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      danfse:
+        condition: service_healthy
+    mem_limit: 384m
+    networks:
+      - interna
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_REDE:-traefik_default}
+      traefik.http.routers.contabil-api.rule: Host(`${API_HOST}`)
+      traefik.http.routers.contabil-api.entrypoints: websecure
+      traefik.http.routers.contabil-api.tls: "true"
+      traefik.http.routers.contabil-api.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-mytlschallenge}
+      traefik.http.services.contabil-api.loadbalancer.server.port: "80"
+
+  contabil-worker:
+    image: *imagem-api
+    restart: unless-stopped
+    user: www-data
+    environment:
+      <<: *api-env
+      PAPEL: worker
+    # As tentativas são de cada job (emissão: uma só; e-mail: três). O retry_after (240 s)
+    # passa do tempo-limite da emissão (180 s), o que a API confere ao subir.
+    command: php artisan queue:work --sleep=3 --max-time=3600 --memory=256
+    healthcheck:
+      disable: true
+    depends_on:
+      contabil-api:
+        condition: service_healthy
+    mem_limit: 256m
+    networks:
+      - interna
+
+  contabil-scheduler:
+    image: *imagem-api
+    restart: unless-stopped
+    user: www-data
+    environment:
+      <<: *api-env
+      PAPEL: scheduler
+    command: php artisan schedule:work
+    healthcheck:
+      disable: true
+    depends_on:
+      contabil-api:
+        condition: service_healthy
+    mem_limit: 192m
+    networks:
+      - interna
+
+  # Migração em etapa própria, com o papel de migração: a API não tem DDL.
+  # docker compose run --rm migrar
+  migrar:
+    image: *imagem-api
+    profiles: ["ferramentas"]
+    environment:
+      <<: *api-env
+      PAPEL: migracao
+      DB_USERNAME: contabil_migracao
+      DB_PASSWORD: ${DB_MIGRACAO_PASSWORD:?defina DB_MIGRACAO_PASSWORD}
+    command: php artisan migrate --force
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - interna
+
+  contabil-front:
+    image: contabil/front:${TAG:?defina a versão publicada}
+    restart: unless-stopped
+    mem_limit: 64m
+    networks:
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_REDE:-traefik_default}
+      traefik.http.routers.contabil-front.rule: Host(`${FRONT_HOST}`)
+      traefik.http.routers.contabil-front.entrypoints: websecure
+      traefik.http.routers.contabil-front.tls: "true"
+      traefik.http.routers.contabil-front.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-mytlschallenge}
+      traefik.http.services.contabil-front.loadbalancer.server.port: "80"
+
+  db:
+    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: contabil
+      # Administrador do contêiner: só cria os papéis (postgres-init.sh) e faz manutenção.
+      POSTGRES_USER: contabil_admin
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?defina DB_ADMIN_PASSWORD}
+      DB_MIGRACAO_PASSWORD: ${DB_MIGRACAO_PASSWORD}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      DB_BACKUP_PASSWORD: ${DB_BACKUP_PASSWORD:?defina DB_BACKUP_PASSWORD}
+      TZ: America/Sao_Paulo
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./config/postgres-init.sh:/docker-entrypoint-initdb.d/10-papeis.sh:ro
+      - ./config/postgres-papeis.sql:/papeis/postgres-papeis.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U contabil_admin -d contabil"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # VPS compartilhada com outros sistemas: memória com teto.
+    mem_limit: 512m
+    networks:
+      - interna
+
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    # Senha por arquivo de segredo e configuração vinda do start-redis.sh (Lote 3).
+    entrypoint: ["sh", "/config/start-redis.sh"]
+    secrets:
+      - redis-password
+    volumes:
+      - redisdata:/data
+      - ./config/start-redis.sh:/config/start-redis.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/secrets/redis-password) redis-cli ping | grep -qx PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 128m
+    networks:
+      - interna
+
+  # Gerador oficial do DANFSe (D17), compilado do commit da Portaria Cotec nº 342.
+  danfse:
+    image: contabil/danfse:${TAG:?defina a versão publicada}
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: warn
+      OTEL_SDK_DISABLED: "true"
+    mem_limit: 256m
+    read_only: true
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/live"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    networks:
+      - interna
+
+  # Dump diário do Postgres, 14 dias no volume "backups", com o papel de backup
+  # (só leitura). Para valer como backup, copie para fora da VPS (DEPLOY.md).
+  backup:
+    image: postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${DB_BACKUP_PASSWORD}
+      TZ: America/Sao_Paulo
+    entrypoint: ["/bin/sh", "/config/backup-postgres.sh"]
+    volumes:
+      - backups:/backups
+      - ./config/backup-postgres.sh:/config/backup-postgres.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -maxdepth 1 -name 'contabil-*.dump' -type f -mmin -1500 -print -quit | grep -q ."]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 64m
+    networks:
+      - interna
+
+secrets:
+  redis-password:
+    file: ${CONTABIL_DIRETORIO:-/opt/contabil}/segredos/redis-password
+
+networks:
+  interna:
+  # Rede do Traefik existente na VPS.
+  traefik:
+    external: true
+    name: ${TRAEFIK_REDE:-traefik_default}
+
+volumes:
+  pgdata:
+  redisdata:
+  backups:

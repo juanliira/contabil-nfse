@@ -6,6 +6,7 @@ namespace App\Integrations\Nfse;
 
 use App\Enums\Empresa\AmbienteEmissaoEnum;
 use App\Services\Certificado\CredencialCertificado;
+use App\Services\Nfse\ChaveAcessoNfse;
 
 /**
  * Emissor de mentira para testes e para o ambiente local sem certificado.
@@ -49,7 +50,7 @@ final class EmissorNfseFalso implements EmissorNfseInterface
         }
 
         $this->eventos[] = $pedidoAssinado;
-        $tipo = preg_match('/Id="PRE\d{50}(\d{6})"/', $pedidoAssinado, $m) === 1 ? $m[1] : '000000';
+        $tipo = preg_match('/Id="PRE'.ChaveAcessoNfse::FORMATO.'(\d{6})"/', $pedidoAssinado, $m) === 1 ? $m[1] : '000000';
 
         if ($this->cenarioEvento === ResultadoEvento::REJEITADO) {
             return new ResultadoEvento(ResultadoEvento::REJEITADO, erros: [new ErroSefin('E1801', 'Prazo para cancelamento da NFS-e expirado.')]);

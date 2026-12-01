@@ -1,0 +1,41 @@
+# Template do nginx: a imagem oficial troca ${API_ORIGEM} (env do contêiner) ao subir.
+# As demais variáveis do nginx ($uri etc.) ficam como estão.
+server {
+    listen 80 default_server;
+    server_name _;
+    root /usr/share/nginx/html;
+    server_tokens off;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    # Política de conteúdo: só o próprio site e a API. Estilos inline são necessários
+    # (Radix/shadcn, gráficos e a nota ao vivo do login); scripts não admitem inline.
+    # QR code das duas etapas é gerado no navegador (data:); o logo do escritório vem por
+    # rota assinada da API.
+    set $csp "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${API_ORIGEM}; font-src 'self' data:; connect-src 'self' ${API_ORIGEM}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
+    # Arquivos com hash no nome: cache longo. Os add_header ficam em cada location
+    # (nginx não herda quando a location declara os seus).
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        add_header Content-Security-Policy $csp always;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    # SPA: toda rota cai no index.html, que nunca fica em cache (pega a versão nova na hora).
+    location / {
+        add_header Cache-Control "no-cache";
+        add_header Content-Security-Policy $csp always;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        # Só a origem vai para a API (o Sanctum reconhece a SPA por ela); o token do
+        # convite fica no fragmento (#) e nunca sai do navegador.
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
+        try_files $uri $uri/ /index.html;
+    }
+}
