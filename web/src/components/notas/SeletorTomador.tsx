@@ -43,7 +43,8 @@ export function SeletorTomador({ valor, onChange, recentes, onEscolherRecente, e
       {recentes.length > 0 && (
         <div>
           <p className="mb-2 text-[13px] text-muted-foreground">Emitir de novo para</p>
-          <ul className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Tomadores recentes">
+          {/* A borda direita esmaece: sinal de que a lista continua ao rolar. */}
+          <ul className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [mask-image:linear-gradient(to_right,#000_88%,transparent)] pr-8" aria-label="Tomadores recentes">
             {recentes.map((t) => {
               const escolhido = valor.documento.replace(/\D/g, "") === t.documento;
               return (
