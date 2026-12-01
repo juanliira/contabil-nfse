@@ -29,7 +29,7 @@ export interface InfoConvite {
 // csrf-cookie, o cookie de sessão é trocado e o POST seguinte toma 419. Por isso quem prepara o CSRF espera.
 let consultaDoUsuario: Promise<unknown> | null = null;
 
-/** Garante o cookie XSRF-TOKEN do Sanctum antes de rotas com sessão. */
+/** Garante o cookie de CSRF do Sanctum (`contabil-xsrf`) antes de rotas com sessão. */
 async function prepararCsrf(): Promise<void> {
   await consultaDoUsuario;
   await axios.get(`${env.apiUrl}/sanctum/csrf-cookie`, { withCredentials: true });

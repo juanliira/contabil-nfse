@@ -28,12 +28,18 @@ export const api = axios.create({
 });
 
 /**
+ * Nome do cookie de CSRF da API (`ValidarCsrf`): próprio, para não disputar com o
+ * `XSRF-TOKEN` de outro sistema, que vale para todo o `.exemplo.com.br`.
+ */
+const COOKIE_XSRF = "contabil-xsrf";
+
+/**
  * Interceptor de requisição para adicionar X-XSRF-TOKEN
  */
 api.interceptors.request.use(
   (config) => {
     // Obter o token XSRF do cookie
-    const xsrfToken = getCookie('XSRF-TOKEN');
+    const xsrfToken = getCookie(COOKIE_XSRF);
 
     if (xsrfToken) {
       // Decodificar o token (Laravel armazena URL encoded)
@@ -98,7 +104,7 @@ api.interceptors.response.use(
     if (error.response?.status === 419 && config && !config._repetiuCsrf) {
       config._repetiuCsrf = true;
       await axios.get(`${env.apiUrl}/sanctum/csrf-cookie`, { withCredentials: true });
-      const xsrf = getCookie("XSRF-TOKEN");
+      const xsrf = getCookie(COOKIE_XSRF);
       if (xsrf) config.headers["X-XSRF-TOKEN"] = decodeURIComponent(xsrf);
       return api.request(config);
     }

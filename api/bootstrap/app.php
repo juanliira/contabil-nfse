@@ -6,6 +6,7 @@ use App\Exceptions\NotFoundException;
 use App\Http\Middleware\ExigirDuasEtapas;
 use App\Http\Middleware\ExigirReautenticacao;
 use App\Http\Middleware\LimitarProxiesConfiaveis;
+use App\Http\Middleware\ValidarCsrf;
 use App\Http\Middleware\VerificarConta;
 use App\Http\Middleware\VerificarEmailVerificado;
 use App\Http\Middleware\VerificarPermissao;
@@ -13,6 +14,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -28,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->replace(TrustProxies::class, LimitarProxiesConfiaveis::class);
 
         $middleware->statefulApi();
+        $middleware->web(replace: [PreventRequestForgery::class => ValidarCsrf::class]);
 
         // Links abertos a partir do e-mail, antes de existir sessão/CSRF.
         $middleware->validateCsrfTokens(except: [
