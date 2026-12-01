@@ -72,7 +72,7 @@ export default function Login() {
   const { errors, isSubmitting } = formSenha.formState;
 
   return (
-    <AuthLayout titulo="Acessar o sistema" subtitulo="Entre com seu e-mail e senha" apresentarRecursos>
+    <AuthLayout titulo="Acessar o sistema" subtitulo="Entre com seu e-mail e senha">
       <AlertaErro mensagem={erro} />
       <form onSubmit={formSenha.handleSubmit(enviarSenha)} className="space-y-5" noValidate>
         <CampoFormulario

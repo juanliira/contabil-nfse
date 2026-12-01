@@ -217,10 +217,54 @@
     animation-delay: var(--atraso, 0ms);
   }
 
+  /* Nota ao vivo do login (NotaAoVivo): a nota se monta, emite e é autorizada em ~3,5 s. */
+  @keyframes nota-surgir {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes nota-digitar { from { width: 0; } to { width: 11ch; } }
+  @keyframes nota-emitindo { 0%, 100% { opacity: 0; } 8%, 88% { opacity: 1; } }
+  @keyframes nota-autorizar {
+    0% { opacity: 0; transform: scale(0.6); }
+    60% { opacity: 1; transform: scale(1.08); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes nota-encher { from { width: 0; } to { width: 100%; } }
+  @keyframes nota-brilho { 0% { opacity: 0; } 40% { opacity: 0.9; } 100% { opacity: 0; } }
+
+  .nota-passo-1 { animation: nota-surgir 0.5s ease-out 0.2s both; }
+  .nota-passo-2 { animation: nota-surgir 0.5s ease-out 0.45s both; }
+  .nota-passo-3 { animation: nota-surgir 0.5s ease-out 0.7s both; }
+  .nota-passo-4 { animation: nota-surgir 0.45s ease-out 3.35s both; }
+  .nota-digita {
+    display: inline-block;
+    overflow: hidden;
+    white-space: nowrap;
+    vertical-align: bottom;
+    animation: nota-digitar 0.9s steps(11) 0.95s both;
+  }
+  .nota-emitindo { opacity: 0; animation: nota-emitindo 1.1s ease-in-out 1.95s both; }
+  .nota-autorizada { animation: nota-autorizar 0.5s cubic-bezier(0.2, 0.8, 0.2, 1.2) 3.05s both; }
+  .nota-barra { animation: nota-encher 1.1s ease-in-out 1.95s both; }
+  .nota-brilho { opacity: 0; animation: nota-brilho 1.2s ease-out 3.05s both; }
+
   @media (prefers-reduced-motion: reduce) {
     .animate-surgir,
-    .animate-carimbar {
+    .animate-carimbar,
+    .nota-passo-1,
+    .nota-passo-2,
+    .nota-passo-3,
+    .nota-passo-4,
+    .nota-digita,
+    .nota-autorizada,
+    .nota-barra {
       animation: none;
+    }
+    /* Sem movimento: direto o estado final, "Autorizada". */
+    .nota-emitindo,
+    .nota-brilho {
+      animation: none;
+      opacity: 0;
     }
   }
 }
