@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
 use Tests\TestCase;
@@ -45,6 +46,32 @@ class ImplantacaoSeguraTest extends TestCase
             ->expectsOutput('Configure o bucket privado e uma conta de serviço S3 sem credenciais padrão.')
             ->expectsOutput('Configure a credencial SMTP de produção com TLS.')
             ->assertFailed();
+    }
+
+    /** @return array<string, array{string, bool}> */
+    public static function enderecosS3(): array
+    {
+        return [
+            'MinIO na rede interna do compose' => ['http://minio:9000', true],
+            'serviço S3 com HTTPS' => ['https://s3.sa-east-1.amazonaws.com', true],
+            'domínio externo sem HTTPS' => ['http://s3.example.test', false],
+            'IP sem HTTPS' => ['http://10.0.0.5:9000', false],
+            'localhost sem HTTPS' => ['http://localhost:9000', false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('enderecosS3')]
+    public function http_no_s3_so_vale_para_servico_interno_do_docker(string $endpoint, bool $aceito): void
+    {
+        config(['app.debug' => true, 'filesystems.disks.s3.endpoint' => $endpoint]);
+        Storage::shouldReceive('disk')->never();
+
+        $comando = $this->artisan('deploy:verificar');
+        $aceito
+            ? $comando->doesntExpectOutput('Use HTTPS no endpoint S3 personalizado.')
+            : $comando->expectsOutput('Use HTTPS no endpoint S3 personalizado.');
+        $comando->assertFailed();
     }
 
     #[Test]

@@ -3,14 +3,16 @@
 # (scripts/publicar-vps.sh): a VPS só carrega e sobe, sem compilar (memória curta).
 # Variáveis em /opt/contabil/.env (modelo: .env.producao.example). Guia: DEPLOY.md.
 #
-# Só a API e o front entram na rede do Traefik. Banco, Redis e DANFSe
-# ficam sem porta publicada. Os objetos fiscais ficam no S3 configurado no .env.
+# Só a API e o front entram na rede do Traefik. Banco, Redis, DANFSe e MinIO
+# ficam sem porta publicada. Os objetos fiscais ficam no MinIO da própria VPS:
+# exceção do piloto, com prazo e motivo no DEPLOY.md.
 #
 # Uso de credenciais (Lote 3 do parecer):
 #   - API, worker e agendador: papel contabil_app (sem DDL) e usuário S3 da aplicação;
 #   - migração: serviço avulso "migrar", com contabil_migracao;
 #   - backup: contabil_backup (só leitura);
-#   - S3: credencial da aplicação com escopo no bucket privado.
+#   - MinIO: a API usa o usuário restrito criado pelo minio-init (não apaga notas);
+#     a credencial raiz fica só no MinIO e no minio-init.
 
 x-api-env: &api-env
   APP_NAME: Contábil
@@ -53,10 +55,11 @@ x-api-env: &api-env
   MIDIA_DISK: s3
   AWS_ACCESS_KEY_ID: ${S3_APP_USER:?defina S3_APP_USER}
   AWS_SECRET_ACCESS_KEY: ${S3_APP_PASSWORD:?defina S3_APP_PASSWORD}
-  AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
-  AWS_BUCKET: ${AWS_BUCKET:?defina AWS_BUCKET}
-  AWS_ENDPOINT: ${AWS_ENDPOINT:-}
-  AWS_USE_PATH_STYLE_ENDPOINT: ${AWS_USE_PATH_STYLE_ENDPOINT:-false}
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_BUCKET: ${AWS_BUCKET:-contabil}
+  # Rede interna do compose: o deploy:verificar só aceita http para nome de serviço do Docker.
+  AWS_ENDPOINT: http://minio:9000
+  AWS_USE_PATH_STYLE_ENDPOINT: "true"
   MAIL_MAILER: smtp
   MAIL_SCHEME: smtps
   MAIL_HOST: ${MAIL_HOST:-smtp.resend.com}
@@ -96,6 +99,8 @@ services:
       redis:
         condition: service_healthy
       danfse:
+        condition: service_healthy
+      minio:
         condition: service_healthy
     mem_limit: 384m
     networks:
@@ -242,6 +247,47 @@ services:
     networks:
       - interna
 
+  # Exceção do piloto (DEPLOY.md): o projeto MinIO foi arquivado e não recebe correções.
+  # Fica só na rede interna, sem porta publicada; só a API e o minio-init falam com ele.
+  minio:
+    image: contabil/minio:${TAG:?defina a versão publicada}
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?defina MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD}
+      MINIO_BROWSER: "off"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    mem_limit: 256m
+    networks:
+      - interna
+
+  # Bucket versionado, política e usuário restrito da aplicação. Avulso e repetível:
+  # docker compose run --rm minio-init (o publicar-vps.sh roda antes de cada subida).
+  minio-init:
+    image: contabil/mc:${TAG:?defina a versão publicada}
+    profiles: ["ferramentas"]
+    entrypoint: ["/bin/sh", "/config/minio-init.sh"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?defina MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD}
+      AWS_BUCKET: ${AWS_BUCKET:-contabil}
+      S3_APP_USER: ${S3_APP_USER:?defina S3_APP_USER}
+      S3_APP_PASSWORD: ${S3_APP_PASSWORD:?defina S3_APP_PASSWORD}
+    volumes:
+      - ./config/minio-init.sh:/config/minio-init.sh:ro
+      - ./config/minio-app-policy.json:/config/minio-app-policy.json:ro
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - interna
+
   # Dump diário do Postgres, 14 dias no volume "backups", com o papel de backup
   # (só leitura). Para valer como backup, copie para fora da VPS (DEPLOY.md).
   backup:
@@ -280,4 +326,5 @@ networks:
 volumes:
   pgdata:
   redisdata:
+  miniodata:
   backups:

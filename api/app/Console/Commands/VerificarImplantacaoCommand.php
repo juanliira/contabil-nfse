@@ -78,7 +78,8 @@ final class VerificarImplantacaoCommand extends Command
                 && $this->credencialValida($redisCache['password'] ?? null),
             'Configure o bucket privado e uma conta de serviço S3 sem credenciais padrão.' => config('filesystems.midia') === 's3'
                 && filled($s3['bucket']) && $this->credencialValida($s3['key']) && $this->credencialValida($s3['secret']),
-            'Use HTTPS no endpoint S3 personalizado.' => blank($s3['endpoint']) || $this->https($s3['endpoint']),
+            'Use HTTPS no endpoint S3 personalizado.' => blank($s3['endpoint']) || $this->https($s3['endpoint'])
+                || $this->servicoInternoDoDocker($s3['endpoint']),
             'Configure a credencial SMTP de produção com TLS.' => config('mail.default') === 'smtp'
                 && config('mail.mailers.smtp.scheme') === 'smtps' && blank(config('mail.mailers.smtp.url'))
                 && filled(config('mail.mailers.smtp.username')) && $this->credencialValida(config('mail.mailers.smtp.password')),
@@ -139,6 +140,21 @@ final class VerificarImplantacaoCommand extends Command
     {
         return is_string($url) && filter_var($url, FILTER_VALIDATE_URL) !== false
             && parse_url($url, PHP_URL_SCHEME) === 'https';
+    }
+
+    /**
+     * Exceção do piloto (DEPLOY.md): o MinIO roda na rede interna do compose, sem porta
+     * publicada, e só a API fala com ele. Aceita http apenas para nome de serviço do
+     * Docker (sem ponto e sem ser IP), nunca para endereço que saia da VPS.
+     */
+    private function servicoInternoDoDocker(mixed $url): bool
+    {
+        if (!is_string($url) || filter_var($url, FILTER_VALIDATE_URL) === false || parse_url($url, PHP_URL_SCHEME) !== 'http') {
+            return false;
+        }
+        $host = (string) parse_url($url, PHP_URL_HOST);
+
+        return preg_match('/^[a-z][a-z0-9-]*$/', $host) === 1 && $host !== 'localhost';
     }
 
     private function credencialValida(mixed $valor): bool
