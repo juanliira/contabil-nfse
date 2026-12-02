@@ -16,7 +16,8 @@ use DOMElement;
  * - prestador emitente não leva nome nem endereço (E0121, E0128);
  * - Simples ME/EPP: opSimpNac 3 com regApTribSN (E0166) e tributos aproximados
  *   pelo percentual do Simples, pTotTribSN (E0712);
- * - tomador com CNPJ/CPF leva o nome (E0233).
+ * - tomador com CNPJ/CPF leva o nome (E0233);
+ * - indDest 0 (destinatário = tomador) sem o grupo dest, que é proibido nesse caso.
  * Nenhuma regra de negócio do sistema fica aqui: ela já veio decidida em `DadosDps`.
  */
 final class MontadorDps
@@ -80,6 +81,10 @@ final class MontadorDps
         $this->prestador($inf, $d);
         if ($d->tomador !== null) {
             $this->tomador($inf, $d->tomador);
+        }
+        if ($this->variante->informaDestinatario()) {
+            // 0 = o destinatário é o próprio tomador. O produto não emite para terceiro destinatário.
+            $this->filho($inf, 'indDest', '0');
         }
         $this->servico($inf, $d);
         $this->valores($inf, $d);

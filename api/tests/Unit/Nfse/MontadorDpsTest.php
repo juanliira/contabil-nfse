@@ -129,6 +129,23 @@ class MontadorDpsTest extends TestCase
         $this->assertSame(0, $producao->query('//n:finNFSe')->length);
         $this->assertSame('cNBS', $restrita->query('//n:cServ/n:cTribNac/following-sibling::*[1]')->item(0)?->localName);
         $this->assertSame('xDescServ', $producao->query('//n:cServ/n:cTribNac/following-sibling::*[1]')->item(0)?->localName);
+        $this->assertSame(0, $producao->query('//n:indDest')->length);
+    }
+
+    #[Test]
+    public function na_producao_restrita_indica_o_destinatario_depois_do_tomador_mesmo_sem_tomador(): void
+    {
+        $montador = MontadorDps::paraAmbiente(AmbienteEmissaoEnum::PRODUCAO_RESTRITA);
+        $comTomador = $this->xpath($montador->montar($this->dadosDps())['xml']);
+        $semTomador = $this->xpath($montador->montar($this->dadosDps(['tomador' => null]))['xml']);
+
+        // Pacote de 24/11/2026: indDest logo após toma; 0 = destinatário é o tomador, sem o grupo dest.
+        $this->assertSame('indDest', $comTomador->query('//n:infDPS/n:toma/following-sibling::*[1]')->item(0)?->localName);
+        $this->assertSame('indDest', $semTomador->query('//n:infDPS/n:prest/following-sibling::*[1]')->item(0)?->localName);
+        foreach ([$comTomador, $semTomador] as $xml) {
+            $this->assertSame('0', $xml->evaluate('string(//n:infDPS/n:indDest)'));
+            $this->assertSame(0, $xml->query('//n:dest')->length);
+        }
     }
 
     #[Test]

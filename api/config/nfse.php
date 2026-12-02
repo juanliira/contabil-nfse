@@ -21,10 +21,10 @@ return [
             // tpAmb da DPS: 2 = homologação (produção restrita).
             'url_parametros' => env('NFSE_URL_PARAMETROS_PRODUCAO_RESTRITA', 'https://adn.producaorestrita.nfse.gov.br/parametrizacao'),
             'tp_amb' => '2',
-            // Produção restrita já roda o leiaute com a Reforma Tributária: tem finNFSe e
-            // o cNBS vem antes da descrição (a ordem do XSD é exigida).
-            'leiaute' => 'v1.01-rtc',
-            'xsd' => resource_path('nfse/xsd/producao-restrita-v1.01-20261020'),
+            // Produção restrita roda o leiaute com a Reforma Tributária: finNFSe, cNBS antes
+            // da descrição e, desde o pacote de 24/11/2026, indDest depois do tomador.
+            'leiaute' => 'v1.01-rtc-20261124',
+            'xsd' => resource_path('nfse/xsd/producao-restrita-v1.01-20261124'),
             // A13: o XSD desta versão aceita CNPJ [0-9A-Z]{14}.
             'cnpj_alfanumerico' => true,
         ],
