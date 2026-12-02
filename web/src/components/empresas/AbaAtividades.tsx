@@ -51,8 +51,8 @@ export function AbaAtividades({ contaId, empresaId, podeEditar }: Props) {
     queryFn: () => empresaService.listarAtividades(contaId, empresaId),
   });
 
-  // Atividade muda as pendências da empresa: invalida o detalhe junto.
-  const atualizar = () => queryClient.invalidateQueries({ queryKey: queryKeys.empresas.detalhe(contaId, empresaId) });
+  // Atividade muda as pendências da empresa: invalida o detalhe e a lista (menu lateral e contadores).
+  const atualizar = () => queryClient.invalidateQueries({ queryKey: queryKeys.empresas.todos(contaId) });
 
   const remover = useMutation({
     mutationFn: (id: number) => empresaService.removerAtividade(contaId, empresaId, id),

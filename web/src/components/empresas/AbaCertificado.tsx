@@ -168,7 +168,8 @@ export function AbaCertificado({ contaId, empresa, podeEnviar, podeRevelar, pode
           contaId={contaId}
           empresaId={empresa.id}
           trocar={certificado !== null}
-          onEnviado={() => queryClient.invalidateQueries({ queryKey: queryKeys.empresas.detalhe(contaId, empresa.id) })}
+          // O certificado muda as pendências: detalhe e lista (menu lateral e contadores).
+          onEnviado={() => queryClient.invalidateQueries({ queryKey: queryKeys.empresas.todos(contaId) })}
         />
       )}
     </div>
