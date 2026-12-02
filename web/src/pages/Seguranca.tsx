@@ -4,11 +4,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNavigate } from "react-router-dom";
 import QRCode from "qrcode";
-import { KeyRound, ShieldCheck, ShieldAlert } from "lucide-react";
+import { KeyRound, ShieldCheck } from "lucide-react";
 
 import { AlertaErro, CampoFormulario } from "@/components/acesso/CampoFormulario";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { AtivacaoObrigatoria } from "@/components/seguranca/AtivacaoObrigatoria";
 import { CodigosRecuperacao } from "@/components/seguranca/CodigosRecuperacao";
 import { useReautenticacao } from "@/components/seguranca/useReautenticacao";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,8 @@ export default function Seguranca() {
   const [ocupado, setOcupado] = useState(false);
 
   const ativa = usuario?.duasEtapas.ativa ?? false;
+  // Primeiro acesso do escritório: passo guiado no lugar do cartão genérico.
+  const ativacaoPendente = precisaConfigurarDuasEtapas && !ativa && !configuracao && !codigosNovos;
 
   const comecar = async () => {
     setOcupado(true);
@@ -80,80 +83,74 @@ export default function Seguranca() {
       {dialogo}
       <PageHeader title="Segurança" subtitle="Verificação em duas etapas da sua conta." />
 
-      {precisaConfigurarDuasEtapas && !configuracao && !codigosNovos && (
-        <div role="alert" className="mb-5 flex gap-3 rounded-xl border border-warning/30 bg-warning/5 p-4 text-[14px]">
-          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning-texto" aria-hidden="true" />
-          <p>
-            Para proteger os dados fiscais dos clientes, quem é do escritório precisa ativar a verificação em duas etapas antes de
-            continuar.
-          </p>
-        </div>
-      )}
-
       {usuario?.duasEtapas.suspensa && (
         <p role="status" className="mb-4 max-w-2xl rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-[14px] text-warning-texto">
           A verificação em duas etapas está suspensa neste ambiente: o login e as confirmações pedem só a senha.
         </p>
       )}
 
-      <Card className="max-w-2xl">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-[17px]">
-            {ativa ? <ShieldCheck className="h-5 w-5 text-success-texto" aria-hidden="true" /> : <KeyRound className="h-5 w-5" aria-hidden="true" />}
-            Verificação em duas etapas {ativa ? "ativa" : "desativada"}
-          </CardTitle>
-          <CardDescription>
-            Além da senha, o login pede um código do aplicativo autenticador do seu celular (Google Authenticator, 1Password, Authy…).
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          {codigosNovos && (
-            <>
-              <CodigosRecuperacao codigos={codigosNovos} />
-              {precisaConfigurarDuasEtapas === false && (
-                <Button onClick={() => navigate("/")} variant="outline">
-                  Guardei os códigos, continuar
-                </Button>
-              )}
-            </>
-          )}
-
-          {!ativa && !configuracao && (
-            <Button onClick={() => void comecar()} disabled={ocupado}>
-              Ativar verificação em duas etapas
-            </Button>
-          )}
-
-          {!ativa && configuracao && (
-            <ConfirmarConfiguracao
-              configuracao={configuracao}
-              onAtivada={(codigos, atualizado) => {
-                entrarComUsuario(atualizado);
-                setConfiguracao(null);
-                setCodigosNovos(codigos);
-              }}
-            />
-          )}
-
-          {ativa && !codigosNovos && (
-            <div className="space-y-3">
-              <p className="text-[14px] text-muted-foreground">
-                Códigos de recuperação restantes: <span className="num font-semibold text-foreground">{usuario?.duasEtapas.codigosRecuperacaoRestantes ?? 0}</span>
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => void gerarNovosCodigos()} disabled={ocupado}>
-                  Gerar novos códigos de recuperação
-                </Button>
-                {!usuario?.duasEtapas.obrigatoria && (
-                  <Button variant="outline" className="text-destructive" onClick={() => void desativar()} disabled={ocupado}>
-                    Desativar
+      {ativacaoPendente ? (
+        <AtivacaoObrigatoria onComecar={() => void comecar()} ocupado={ocupado} />
+      ) : (
+        <Card className="max-w-2xl">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-[17px]">
+              {ativa ? <ShieldCheck className="h-5 w-5 text-success-texto" aria-hidden="true" /> : <KeyRound className="h-5 w-5" aria-hidden="true" />}
+              Verificação em duas etapas {ativa ? "ativa" : "desativada"}
+            </CardTitle>
+            <CardDescription>
+              Além da senha, o login pede um código do aplicativo autenticador do seu celular (Google Authenticator, 1Password, Authy…).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {codigosNovos && (
+              <>
+                <CodigosRecuperacao codigos={codigosNovos} />
+                {precisaConfigurarDuasEtapas === false && (
+                  <Button onClick={() => navigate("/")} variant="outline">
+                    Guardei os códigos, continuar
                   </Button>
                 )}
+              </>
+            )}
+
+            {!ativa && !configuracao && (
+              <Button onClick={() => void comecar()} disabled={ocupado}>
+                Ativar verificação em duas etapas
+              </Button>
+            )}
+
+            {!ativa && configuracao && (
+              <ConfirmarConfiguracao
+                configuracao={configuracao}
+                onAtivada={(codigos, atualizado) => {
+                  entrarComUsuario(atualizado);
+                  setConfiguracao(null);
+                  setCodigosNovos(codigos);
+                }}
+              />
+            )}
+
+            {ativa && !codigosNovos && (
+              <div className="space-y-3">
+                <p className="text-[14px] text-muted-foreground">
+                  Códigos de recuperação restantes: <span className="num font-semibold text-foreground">{usuario?.duasEtapas.codigosRecuperacaoRestantes ?? 0}</span>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => void gerarNovosCodigos()} disabled={ocupado}>
+                    Gerar novos códigos de recuperação
+                  </Button>
+                  {!usuario?.duasEtapas.obrigatoria && (
+                    <Button variant="outline" className="text-destructive" onClick={() => void desativar()} disabled={ocupado}>
+                      Desativar
+                    </Button>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </MainLayout>
   );
 }

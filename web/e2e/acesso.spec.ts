@@ -38,13 +38,13 @@ test("equipe sem duas etapas é levada à Segurança e ativa pelo QR code", asyn
   await entrar(page, "equipe@demo.local");
 
   await expect(page).toHaveURL(/\/seguranca/);
-  await expect(page.getByRole("alert")).toContainText("precisa ativar a verificação em duas etapas");
+  await expect(page.getByRole("heading", { name: "Falta um passo para usar o sistema" })).toBeVisible();
 
   // Outra tela redireciona de volta enquanto não ativar.
   await page.goto("/usuarios");
   await expect(page).toHaveURL(/\/seguranca/);
 
-  await page.getByRole("button", { name: "Ativar verificação em duas etapas" }).click();
+  await page.getByRole("button", { name: "Começar agora" }).click();
   await expect(page.getByRole("img", { name: "QR code para o aplicativo autenticador" })).toBeVisible();
   const segredo = (await page.getByTestId("segredo-duas-etapas").textContent())?.trim() ?? "";
 
