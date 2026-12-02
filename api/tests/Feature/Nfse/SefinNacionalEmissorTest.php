@@ -163,7 +163,9 @@ class SefinNacionalEmissorTest extends TestCase
         $emissor = new SefinNacionalEmissor;
         $ambiente = AmbienteEmissaoEnum::PRODUCAO_RESTRITA;
 
-        Http::fake([self::URL.'/dps/'.self::ID_DPS => Http::sequence()
+        // A rota pede os 42 dígitos, sem o prefixo "DPS": com ele, a produção restrita responde E2400
+        // desde o fim de 11/2026 (a produção aceita os dois).
+        Http::fake([self::URL.'/dps/'.substr(self::ID_DPS, 3) => Http::sequence()
             ->push(['idDps' => self::ID_DPS, 'chaveAcesso' => self::CHAVE], 200)
             ->push(['tipoAmbiente' => 2, 'erro' => [
                 'codigo' => 'E2404',

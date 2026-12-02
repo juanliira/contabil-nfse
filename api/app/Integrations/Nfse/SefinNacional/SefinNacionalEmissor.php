@@ -54,7 +54,9 @@ final readonly class SefinNacionalEmissor implements EmissorNfseInterface
     public function consultarDps(string $idDps, AmbienteEmissaoEnum $ambiente, CredencialCertificado $credencial): ConsultaDps
     {
         try {
-            $resposta = $this->cliente($ambiente, $credencial)->get('/dps/'.rawurlencode($idDps));
+            // A rota pede os 42 dígitos do Id, sem o prefixo "DPS": com ele, a produção restrita
+            // responde E2400 (desde o fim de 11/2026) e a nota ficaria incerta para sempre.
+            $resposta = $this->cliente($ambiente, $credencial)->get('/dps/'.rawurlencode(preg_replace('/^DPS/', '', $idDps)));
         } catch (ConnectionException) {
             return new ConsultaDps(SituacaoConsultaDpsEnum::SEM_RESPOSTA);
         }

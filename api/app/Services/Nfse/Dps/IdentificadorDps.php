@@ -9,7 +9,7 @@ use InvalidArgumentException;
 /**
  * Id da DPS (TSIdDPS, 45 caracteres): "DPS" + município emissor (7) + tipo de
  * inscrição (1 CPF, 2 CNPJ) + inscrição (14) + série (5) + número (15), com
- * zeros à esquerda. É também o {id} das consultas `HEAD/GET /dps/{id}` (RN4).
+ * zeros à esquerda. Sem o prefixo "DPS", é o {id} das consultas `GET /dps/{id}` (RN4).
  */
 final class IdentificadorDps
 {
