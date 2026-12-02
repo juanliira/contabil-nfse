@@ -22,6 +22,15 @@ interface UsuarioServiceInterface
     public function criarDono(Conta $conta, string $nome, string $email, ?string $telefone, #[\SensitiveParameter] string $senha): User;
 
     /**
+     * Dono de um escritório criado pelo operador (`escritorio:criar`): ativo e com o
+     * e-mail dado como verificado, porque o operador responde pelo endereço e o
+     * piloto não depende de caixa de entrada. A senha é digitada por quem vai usar.
+     *
+     * @throws EmailEmUsoException
+     */
+    public function criarDonoPeloOperador(Conta $conta, string $nome, string $email, ?string $telefone, #[\SensitiveParameter] string $senha): User;
+
+    /**
      * Cria o usuário com status `convidado` e o papel informado. Equipe só o
      * dono convida; cliente, quem tem `clientes.gerenciar`.
      *

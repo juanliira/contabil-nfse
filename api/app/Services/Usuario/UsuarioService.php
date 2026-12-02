@@ -49,6 +49,14 @@ readonly class UsuarioService implements UsuarioServiceInterface
         return $usuario;
     }
 
+    public function criarDonoPeloOperador(Conta $conta, string $nome, string $email, ?string $telefone, #[\SensitiveParameter] string $senha): User
+    {
+        $dono = $this->criarDono($conta, $nome, $email, $telefone, $senha);
+        $this->userRepository->confirmarVerificacaoEmail($dono);
+
+        return $dono->refresh();
+    }
+
     public function criarConvidado(User $autor, Conta $conta, string $nome, string $email, ?string $telefone, PapelEnum $papel): User
     {
         if ($papel === PapelEnum::DONO) {
