@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ehErroDeVersao } from "@/lib/recargaAposPublicacao";
 
 interface Props {
   children: ReactNode;
@@ -33,6 +34,7 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;
+    const versaoNova = ehErroDeVersao(error);
 
     return (
       <div className="flex min-h-screen items-center justify-center bg-background p-6">
@@ -41,12 +43,14 @@ export class ErrorBoundary extends Component<Props, State> {
             <AlertTriangle className="h-7 w-7 text-destructive" />
           </div>
           <h1 className="text-lg font-bold tracking-tight text-foreground">
-            Algo deu errado
+            {versaoNova ? "O sistema foi atualizado" : "Algo deu errado"}
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Ocorreu um erro inesperado ao exibir esta tela. Tente novamente.
+            {versaoNova
+              ? "Recarregue a página para usar a versão nova. Se continuar, confira sua conexão."
+              : "Ocorreu um erro inesperado ao exibir esta tela. Tente novamente."}
           </p>
-          {error.message && (
+          {error.message && !versaoNova && (
             <pre className="mt-4 max-h-32 overflow-auto rounded-lg bg-muted/60 px-3 py-2 text-left text-[11px] leading-relaxed text-muted-foreground">
               {error.message}
             </pre>
