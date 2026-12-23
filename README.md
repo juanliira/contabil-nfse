@@ -2,8 +2,6 @@
 
 SaaS multiempresa em que o escritório de contabilidade configura cada empresa uma vez (dados fiscais, atividades, certificado A1) e o cliente emite a nota de serviço informando só tomador, valor e descrição. A emissão fala direto com a **Sefin Nacional**, sem intermediário.
 
-O nome é provisório. O código e a interface estão em português.
-
 ## O que faz
 
 - **Emissão de NFS-e:** monta a DPS, valida no XSD, assina com o certificado A1 e envia por mTLS. Também cancela, substitui, gera o PDF (DANFSe) e envia por e-mail.
