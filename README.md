@@ -11,6 +11,29 @@ SaaS multiempresa em que o escritório de contabilidade configura cada empresa u
 - **Guias e documentos:** o escritório publica, o cliente consulta e marca como paga.
 - **Segurança:** login em duas etapas (TOTP), reautenticação em ações sensíveis e trilha de auditoria.
 
+## Telas
+
+Todas com dados fictícios de demonstração.
+
+**Painel do escritório:** a carteira inteira, com a situação de cada empresa.
+
+![Painel do escritório](docs/prints/painel-escritorio.png)
+
+**Emissão:** o cliente informa tomador, valor e descrição, e já vê o imposto estimado.
+
+![Emissão de nota](docs/prints/emitir.png)
+
+<details>
+<summary>Mais telas: painel do cliente, notas e login</summary>
+
+![Painel do cliente](docs/prints/painel-cliente.png)
+
+![Lista de notas fiscais](docs/prints/notas.png)
+
+![Tela de login](docs/prints/login.png)
+
+</details>
+
 ## Stack
 
 | Parte | Tecnologias |
