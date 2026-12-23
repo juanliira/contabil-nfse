@@ -94,8 +94,12 @@ services:
         networks:
             - contabil-network
 
+    # O MinIO não publica mais imagem (projeto arquivado): compilado do código-fonte,
+    # com o mesmo Dockerfile da produção. A primeira subida demora alguns minutos.
     minio:
-        image: minio/minio
+        build:
+            context: ../docker/minio
+        image: contabil-minio-dev
         container_name: contabil-minio
         restart: unless-stopped
         environment:
@@ -105,8 +109,6 @@ services:
             - miniodata:/data
         ports:
             - "127.0.0.1:9050:9000"
-            - "127.0.0.1:9051:9001"
-        command: server /data --console-address ":9001"
         networks:
             - contabil-network
 
